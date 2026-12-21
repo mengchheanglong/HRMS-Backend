@@ -1,0 +1,28 @@
+# Build
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+application-local.yml
+*.pem
+*.key
+
+# Local data
+/data/
+/backups/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

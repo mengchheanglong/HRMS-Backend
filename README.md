@@ -1,0 +1,85 @@
+# HRMS-Backend
+
+REST API for the KIT Human Resource Management System (HRMS), a standalone HR platform covering the employee lifecycle from recruitment to departure. AI-Assisted Capstone, Team 7 (Batch 13), based on SRS v0.4.
+
+The web client is in [HRMS-Frontend](https://github.com/mengchheanglong/HRMS-Frontend).
+
+> **Status: planning.** This repository holds the agreed design. The application code is not scaffolded yet; the first job is the [foundation step](docs/module-ownership.md#3-foundation-step). Commands marked *after foundation* do not work until it is merged.
+
+## Stack
+
+| Concern | Technology |
+| --- | --- |
+| Language and framework | Java 21 LTS, Spring Boot 4, Spring MVC, Maven |
+| Security | Spring Security, JWT access tokens, rotating refresh tokens |
+| Data | PostgreSQL 17, Spring Data JPA, Hibernate, Flyway |
+| Validation and mapping | Jakarta Bean Validation, MapStruct |
+| Files and PDF | MinIO through its S3-compatible API, Apache PDFBox |
+| Jobs | Spring Scheduler |
+| API docs | Springdoc OpenAPI (Swagger UI) |
+| Tests | JUnit 5, Mockito, Spring Boot Test, Testcontainers |
+| Delivery | Docker, Docker Compose, Nginx, GitHub Actions, Linux VPS |
+
+Exact version baselines are in [architecture.md](docs/architecture.md#2-version-baseline).
+
+## Start here
+
+| You want to | Read |
+| --- | --- |
+| Know what you own | [Module ownership](docs/module-ownership.md) |
+| Build your feature | Your file in [docs/features](docs/README.md#feature-specifications) |
+| Call or design an endpoint | [API conventions](docs/api-conventions.md) |
+| Use another module's data | [Module interfaces](docs/module-interfaces.md) |
+| Add a table or migration | [Database](docs/database.md) |
+| Check who may do what | [Security and permissions](docs/security.md) |
+| Open a pull request | [Development workflow](docs/development-workflow.md) |
+| Use an AI coding agent | [AGENTS.md](AGENTS.md) |
+
+The full index is [docs/README.md](docs/README.md).
+
+## Prerequisites
+
+- JDK 21 (`java -version` must report 21)
+- Docker Desktop or Docker Engine with Compose
+- Git
+
+Maven does not need to be installed; the foundation step adds the Maven wrapper.
+
+## Local setup (after foundation)
+
+```bash
+git clone https://github.com/mengchheanglong/HRMS-Backend.git
+cd HRMS-Backend
+cp .env.example .env
+docker compose up -d postgres minio
+./mvnw spring-boot:run
+```
+
+On Windows PowerShell use `Copy-Item .env.example .env` and `.\mvnw.cmd spring-boot:run`.
+
+| Service | Address |
+| --- | --- |
+| API | `http://localhost:8080/api/v1` |
+| Swagger UI | `http://localhost:8080/swagger-ui.html` |
+| Health | `http://localhost:8080/actuator/health` |
+| PostgreSQL | `localhost:5432` |
+| MinIO API and console | `localhost:9000` and `localhost:9001` |
+
+Environment variables are listed in [deployment.md](docs/deployment.md#2-environment-variables).
+
+## Common commands (after foundation)
+
+| Command | Purpose |
+| --- | --- |
+| `./mvnw test` | Unit tests |
+| `./mvnw verify` | Unit and integration tests (Docker must be running) |
+| `./mvnw spring-boot:run` | Run the API |
+| `docker compose down -v` | Reset local data. This deletes the local database and files |
+
+## Rules that matter most
+
+1. Work only inside your own module. See [Module ownership](docs/module-ownership.md).
+2. The feature specification is the contract. Change it in a pull request before changing the code.
+3. Never edit a migration that is already on `main`.
+4. Use fictional data only. Never commit real staff records or secrets; this repository is public.
+5. This release is not certified payroll compliance software. Tax and NSSF amounts are entered manually.
