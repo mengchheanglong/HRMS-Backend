@@ -1,0 +1,32 @@
+# Local development only. Values match .env.example, so the API starts without any setup.
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+hrms:
+  session:
+    secure-cookie: false
+    # End-to-end tests sign in many times from one address.
+    logins-per-minute: 300
+
+# Defaults, used when neither the environment nor .env sets them.
+DB_URL: jdbc:postgresql://localhost:${DB_PORT:5432}/hrms
+DB_USERNAME: hrms_app
+DB_PASSWORD: hrms_app_dev
+DB_MIGRATION_USERNAME: hrms_owner
+DB_MIGRATION_PASSWORD: hrms_owner_dev
+APP_PUBLIC_ORIGIN: http://localhost:4200
+# Base64 of "development-only-secret-do-not-use-in-production"
+JWT_SECRET: ZGV2ZWxvcG1lbnQtb25seS1zZWNyZXQtZG8tbm90LXVzZS1pbi1wcm9kdWN0aW9u
+STORAGE_ENDPOINT: http://localhost:${STORAGE_PORT:9000}
+STORAGE_ACCESS_KEY: hrms_dev
+STORAGE_SECRET_KEY: hrms_dev_secret
+DEMO_PASSWORD: Demo-Password-2027

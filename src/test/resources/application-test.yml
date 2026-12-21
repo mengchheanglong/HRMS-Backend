@@ -1,0 +1,9 @@
+# IntegrationTest supplies the database and storage addresses.
+hrms:
+  scheduling-enabled: false
+  public-origin: http://localhost:4200
+  jwt:
+    # Base64 of "development-only-test-secret-for-automated-tests"
+    secret: ZGV2ZWxvcG1lbnQtb25seS10ZXN0LXNlY3JldC1mb3ItYXV0b21hdGVkLXRlc3Rz
+  session:
+    secure-cookie: false

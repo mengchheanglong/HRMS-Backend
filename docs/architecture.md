@@ -30,7 +30,7 @@ The reasons are in [decisions.md](decisions.md).
 
 ## 2. Version baseline
 
-Latest stable releases checked on 21 December 2026. The foundation step pins them; upgrades are separate pull requests.
+Latest stable releases checked on 21 December 2026. They are pinned in `pom.xml`; upgrades are separate pull requests.
 
 | Component | Baseline | Note |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ HRMS-Backend/
 └── README.md
 ```
 
-`docs/`, `README.md`, `AGENTS.md`, `.gitignore` and `.gitattributes` exist now. The foundation step adds the rest.
+A module starts with its `api` package only. Add the other folders when you need them.
 
 ### Module layout
 
@@ -183,7 +183,7 @@ Some modules, such as `auth` and `employee` or `attendance` and `leave`, refer t
 | `FileStorage` | `store`, `open`, `delete`; the only code that knows about MinIO |
 | `FileValidator` | Size, extension and real content type check |
 | `CurrentUser` | `userId()`, `employeeId()`, `permissions()`, `isSelf(employeeId)` |
-| `AccessScope` | `requireSelf`, `requireDepartment`, `requireNotSelf`, `visibleDepartmentIds` |
+| `AccessScope` | `requireSelf`, `requireEmployee`, `requireNotSelf`, `visibleDepartmentIds` |
 | `MoneyRounding` | Rounds `HALF_UP` to the currency's minor units: USD 2, KHR 0 |
 | `Clock` bean | Zone `Asia/Phnom_Penh`; tests replace it |
 

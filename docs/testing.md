@@ -15,8 +15,9 @@ Do not use H2. The schema relies on PostgreSQL features. Repository tests that o
 - Unit tests end in `Test`; integration tests end in `IT` and run in `./mvnw verify`.
 - Start `@DisplayName` with the requirement ID.
 - Use the fixed clock. A test must not depend on today's date.
+- Extend `support/IntegrationTest`. `accounts.asRole("HR_ADMIN")` signs a request, and `clock` moves time.
 - Each integration test creates its own data through `support/` fixtures and does not rely on order.
-- All integration tests share one container to stay fast.
+- All integration tests share one application context and one set of containers to stay fast. A new `@MockitoBean` or property starts another context, so avoid them.
 - Names and amounts are fictional.
 
 ## 3. Required cases

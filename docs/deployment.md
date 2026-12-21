@@ -1,6 +1,6 @@
 # Deployment and operations
 
-The files described here are created in the foundation step.
+`deploy.yml` and the backup job do not exist yet. They are part of the hosting work.
 
 ## 1. Environments
 
@@ -19,6 +19,7 @@ The files described here are created in the foundation step.
 | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `dev` | Active profile |
 | `SERVER_PORT` | `8080` | API port |
+| `DB_PORT`, `STORAGE_PORT`, `STORAGE_CONSOLE_PORT` | `5432`, `9000`, `9001` | Local ports of the containers |
 | `DB_URL` | `jdbc:postgresql://localhost:5432/hrms` | Database |
 | `DB_USERNAME`, `DB_PASSWORD` | | Application user |
 | `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | | Flyway owner user |
@@ -29,7 +30,10 @@ The files described here are created in the foundation step.
 | `STORAGE_ENDPOINT` | `http://localhost:9000` | S3-compatible endpoint |
 | `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | | Storage credentials |
 | `STORAGE_BUCKET` | `hrms-private` | Private bucket |
-| `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` | | Creates the first administrator only when no user exists. The password must be changed at first login |
+| `DEMO_PASSWORD` | | Password of the demo accounts. Required in `staging`, unused in `prod` |
+| `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | | Creates the first administrator only when no user exists. The password must be changed at first login |
+
+`./mvnw spring-boot:run` and Compose use the `dev` profile unless told otherwise. The packaged application has no default profile, so a server without configuration does not start with development secrets.
 
 Business settings such as the contract reminder lead time are stored in the database. See [administration](features/administration.md).
 

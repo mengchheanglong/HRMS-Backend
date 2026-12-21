@@ -4,7 +4,7 @@ REST API for the KIT Human Resource Management System (HRMS), a standalone HR pl
 
 The web client is in [HRMS-Frontend](https://github.com/mengchheanglong/HRMS-Frontend).
 
-> **Status: planning.** This repository holds the agreed design. The application code is not scaffolded yet; the first job is the [foundation step](docs/module-ownership.md#3-foundation-step). Commands marked *after foundation* do not work until it is merged.
+> **Status: foundation.** Sign-in, permissions, the shared parts and the core tables work. Every module has its `api` interfaces; the feature endpoints are still to be built by their owners.
 
 ## Stack
 
@@ -43,9 +43,9 @@ The full index is [docs/README.md](docs/README.md).
 - Docker Desktop or Docker Engine with Compose
 - Git
 
-Maven does not need to be installed; the foundation step adds the Maven wrapper.
+Maven does not need to be installed; the repository contains the Maven wrapper.
 
-## Local setup (after foundation)
+## Local setup
 
 ```bash
 git clone https://github.com/mengchheanglong/HRMS-Backend.git
@@ -57,6 +57,10 @@ docker compose up -d postgres minio
 
 On Windows PowerShell use `Copy-Item .env.example .env` and `.\mvnw.cmd spring-boot:run`.
 
+Demo accounts: `admin`, `hr`, `manager`, `payroll`, `employee`, `management` and `finance`, one per role. Their password is `DEMO_PASSWORD` in `.env`. They exist only in the `dev` and `staging` profiles.
+
+If port 5432 is already in use, set `DB_PORT` in `.env`.
+
 | Service | Address |
 | --- | --- |
 | API | `http://localhost:8080/api/v1` |
@@ -67,13 +71,14 @@ On Windows PowerShell use `Copy-Item .env.example .env` and `.\mvnw.cmd spring-b
 
 Environment variables are listed in [deployment.md](docs/deployment.md#2-environment-variables).
 
-## Common commands (after foundation)
+## Common commands
 
 | Command | Purpose |
 | --- | --- |
 | `./mvnw test` | Unit tests |
 | `./mvnw verify` | Unit and integration tests (Docker must be running) |
 | `./mvnw spring-boot:run` | Run the API |
+| `docker compose --profile app up -d --build` | Run the API in Docker too |
 | `docker compose down -v` | Reset local data. This deletes the local database and files |
 
 ## Rules that matter most

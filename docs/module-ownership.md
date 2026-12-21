@@ -48,14 +48,14 @@ Parallel work starts after two small foundation pull requests are merged, one in
 
 **Backend foundation: Long Mengchheang, with `security/` by Hong Thanbrathna**
 
-- [ ] `pom.xml` with every agreed dependency, Maven wrapper, `HrmsApplication`, `application.yml`
-- [ ] `common/`, `config/` and `security/` as listed in [architecture.md](architecture.md#7-shared-components)
-- [ ] `Permissions.java` with every code in [security.md](security.md#4-permission-matrix), so nobody adds constants later
-- [ ] Every interface, ref and event type in [module-interfaces.md](module-interfaces.md), each in its module's `api` package
-- [ ] First migration: extensions, `users`, `roles`, `permissions`, `role_permissions`, `user_roles`, `auth_sessions`, `departments`, `positions`, `employees`, `employee_assignments`, `app_settings`, `audit_events`, and the role and permission seed
-- [ ] Demo seed for `dev`: fictional departments, 10 employees and one account per role
-- [ ] `docker-compose.yml`, `Dockerfile`, `.env.example`, CI workflow
-- [ ] `support/` test fixtures: PostgreSQL container, `asRole(...)`, fixed clock
+- [x] `pom.xml` with every agreed dependency, Maven wrapper, `HrmsApplication`, `application.yml`
+- [x] `common/`, `config/` and `security/` as listed in [architecture.md](architecture.md#7-shared-components)
+- [x] `Permissions.java` with every code in [security.md](security.md#4-permission-matrix), so nobody adds constants later
+- [x] Every interface, ref and event type in [module-interfaces.md](module-interfaces.md), each in its module's `api` package
+- [x] First migration: extensions, `users`, `roles`, `permissions`, `role_permissions`, `user_roles`, `auth_sessions`, `departments`, `positions`, `employees`, `employee_assignments`, `app_settings`, `audit_events`, and the role and permission seed
+- [x] Demo seed for `dev`: fictional departments, 10 employees and one account per role
+- [x] `docker-compose.yml`, `Dockerfile`, `.env.example`, CI workflow
+- [x] `support/` test fixtures: PostgreSQL container, `asRole(...)`, fixed clock
 
 **Frontend foundation: Vy Seoul.** See [the frontend checklist](https://github.com/mengchheanglong/HRMS-Frontend/blob/main/docs/feature-ownership.md#2-foundation-step).
 
