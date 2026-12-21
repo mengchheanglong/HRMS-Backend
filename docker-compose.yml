@@ -1,0 +1,69 @@
+# Local development: docker compose up -d postgres minio
+# Everything in containers: docker compose --profile app up -d --build
+name: hrms
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: hrms
+      POSTGRES_USER: ${DB_MIGRATION_USERNAME:-hrms_owner}
+      POSTGRES_PASSWORD: ${DB_MIGRATION_PASSWORD:-hrms_owner_dev}
+      APP_DB_USERNAME: ${DB_USERNAME:-hrms_app}
+      APP_DB_PASSWORD: ${DB_PASSWORD:-hrms_app_dev}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d hrms"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [hrms-net]
+    restart: unless-stopped
+
+  # Community build of MinIO; the official image is no longer published. See docs/decisions.md, Q1.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY:-hrms_dev}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY:-hrms_dev_secret}
+    ports:
+      - "127.0.0.1:${STORAGE_PORT:-9000}:9000"
+      - "127.0.0.1:${STORAGE_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    networks: [hrms-net]
+    restart: unless-stopped
+
+  api:
+    profiles: [app]
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DB_URL: jdbc:postgresql://postgres:5432/hrms
+      STORAGE_ENDPOINT: http://minio:9000
+      SERVER_PORT: 8080
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks: [hrms-net]
+    restart: unless-stopped
+
+networks:
+  hrms-net:
+    name: hrms-net
+
+volumes:
+  postgres-data:
+  minio-data:

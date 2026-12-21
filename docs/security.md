@@ -136,7 +136,7 @@ HR does not see compensation. The contract screen shows employment terms, and co
 
 - HTTPS only when hosted, with HSTS. Nginx redirects HTTP.
 - Headers: `Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`.
-- Rate limits: login 10 per minute per IP; public applications 5 per hour per IP and vacancy. Read the client IP from the header that Nginx sets, and accept it only from the proxy.
+- Rate limits: login 10 per minute per IP (`hrms.session.logins-per-minute`, higher in `dev` for end-to-end tests); public applications 5 per hour per IP and vacancy. Read the client IP from the header that Nginx sets, and accept it only from the proxy.
 - Queries use bound parameters. Sort fields come from an allow-list.
 - Secrets come from environment variables. The application fails to start in `prod` when the JWT secret is missing, short or a known development value.
 

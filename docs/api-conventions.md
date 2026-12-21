@@ -71,6 +71,7 @@ Clients decide by `code`, never by `message`. `fieldErrors` is an empty list whe
 | Status | Code | Meaning |
 | --- | --- | --- |
 | 400 | `MALFORMED_REQUEST` | The body or a parameter cannot be read |
+| 405 | `METHOD_NOT_ALLOWED` | The path exists, but not with this method |
 | 401 | `UNAUTHENTICATED` | Token missing, invalid or expired. The client refreshes once |
 | 401 | `SESSION_REVOKED` | Signed out, account deactivated or password reset. The client goes to login |
 | 403 | `ACCESS_DENIED` | The permission is missing |
