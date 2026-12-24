@@ -57,7 +57,7 @@ stateDiagram-v2
 1. A manager may submit only for employees in a department they manage.
 2. Neither the subject nor the requester may approve or reject the request.
 3. The target must differ from the current assignment and must not be archived. This is checked again on apply.
-4. Apply is allowed from the effective date onward. It locks the request, calls `AssignmentCommands.changeAssignment` with the request ID and sets `APPLIED`, in one transaction. The unique `promotion_request_id` is the final guard.
+4. Apply is allowed from the effective date onward. It locks the request, plans and applies the new appointment in `employment` with the request ID and sets `APPLIED`, in one transaction. The unique `promotion_request_id` is the final guard.
 5. The new assignment starts on the effective date, even when HR applies it later.
 6. Payroll records an adjustment through `POST /compensations` with `promotionRequestId`, which sets `ADJUSTED`. Finalized pay never changes.
 
@@ -73,7 +73,7 @@ stateDiagram-v2
 ## Integration
 
 - **Provides:** `PromotionLookup`, `PromotionSalaryReview`.
-- **Uses:** `EmployeeLookup`, `OrganizationLookup`, `AssignmentCommands`, `UserAccounts`, `NotificationSender`.
+- **Uses:** `EmployeeLookup`, `OrganizationLookup`, appointments of `employment`, `UserAccounts`, `NotificationSender`.
 - **Notifies:** `PROMOTION_SUBMITTED`, `PROMOTION_DECIDED`, `PROMOTION_DUE`, `SALARY_REVIEW_NEEDED`.
 - **Audits:** submit, decide, cancel, apply, salary review outcome without amounts.
 

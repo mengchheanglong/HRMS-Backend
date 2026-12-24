@@ -24,7 +24,7 @@ public record HrmsProperties(
     }
 
     /** @param loginsPerMinute sign-in attempts allowed from one address */
-    public record Session(@NotNull Duration refreshTtl, boolean secureCookie, @Positive int loginsPerMinute) {
+    public record Session(boolean secureCookie, @Positive int loginsPerMinute) {
     }
 
     public record Storage(@NotBlank String endpoint, @NotBlank String accessKey, @NotBlank String secretKey,

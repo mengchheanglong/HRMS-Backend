@@ -3,61 +3,64 @@ package com.kit.hrms.security;
 import com.kit.hrms.common.exception.AppException;
 import com.kit.hrms.common.exception.CommonErrorCode;
 import com.kit.hrms.common.exception.ResourceNotFoundException;
-import java.time.Clock;
-import java.time.LocalDate;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** Resource-level checks. See docs/security.md, section 5. Records out of scope look as if they do not exist. */
+/** Record-level checks. See docs/security.md, section 5. Records out of scope look as if they do not exist. */
 @Component
 public class AccessScope {
 
-    private final CurrentUser currentUser;
-    private final DepartmentScopeProvider departments;
-    private final Clock clock;
+    private static final Logger log = LoggerFactory.getLogger(AccessScope.class);
 
-    public AccessScope(CurrentUser currentUser, DepartmentScopeProvider departments, Clock clock) {
+    private final CurrentUser currentUser;
+    private final TeamScopeProvider teams;
+
+    public AccessScope(CurrentUser currentUser, TeamScopeProvider teams) {
         this.currentUser = currentUser;
-        this.departments = departments;
-        this.clock = clock;
+        this.teams = teams;
     }
 
     public void requireSelf(UUID employeeId) {
         if (!currentUser.isSelf(employeeId)) {
-            throw new ResourceNotFoundException();
+            throw outOfScope();
         }
     }
 
-    /** Call this before every approval, correction, role assignment and review. */
+    /** Call this before every decision and every HR change: status, appointment, line, balance, document, role. */
     public void requireNotSelf(UUID employeeId) {
         if (currentUser.isSelf(employeeId)) {
             throw new AppException(CommonErrorCode.SELF_ACTION_FORBIDDEN);
         }
     }
 
-    /** Passes with {@code allPermission}, or with {@code departmentPermission} for an employee in a managed department. */
-    public void requireEmployee(UUID employeeId, String allPermission, String departmentPermission) {
+    /** Passes with {@code allPermission}, or with {@code teamPermission} for a current direct report. */
+    public void requireEmployee(UUID employeeId, String allPermission, String teamPermission) {
         if (currentUser.has(allPermission)) {
             return;
         }
-        boolean inScope = currentUser.has(departmentPermission) && departments.isInDepartments(
-                employeeId, managedDepartmentIds(), LocalDate.now(clock));
-        if (!inScope) {
-            throw new ResourceNotFoundException();
+        if (!currentUser.has(teamPermission) || !team().contains(employeeId)) {
+            throw outOfScope();
         }
     }
 
     /**
-     * Departments to add to a list query. Empty means no restriction. A present but empty set must return no rows.
+     * Employees to add to a list query. Empty means no restriction. A present but empty set must return no rows.
      */
-    public Optional<Set<UUID>> visibleDepartmentIds(String allPermission) {
-        return currentUser.has(allPermission) ? Optional.empty() : Optional.of(managedDepartmentIds());
+    public Optional<Set<UUID>> visibleEmployeeIds(String allPermission) {
+        return currentUser.has(allPermission) ? Optional.empty() : Optional.of(team());
     }
 
-    private Set<UUID> managedDepartmentIds() {
+    private Set<UUID> team() {
         UUID employeeId = currentUser.get().employeeId();
-        return employeeId == null ? Set.of() : departments.departmentIdsManagedBy(employeeId);
+        return employeeId == null ? Set.of() : teams.currentDirectReports(employeeId);
+    }
+
+    private ResourceNotFoundException outOfScope() {
+        log.info("Refused a record outside the scope of user {}", currentUser.userId());
+        return new ResourceNotFoundException();
     }
 }

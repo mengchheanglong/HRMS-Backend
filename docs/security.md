@@ -112,6 +112,7 @@ These codes already exist in both repositories and stay.
 | --- | --- |
 | `announcement:manage`, `recruitment:manage`, `lifecycle:manage`, `performance:manage`, `training:manage`, `benefit:manage`, `benefit:read` | HR officer |
 | `overtime:decide:all`, `promotion:request:all`, `promotion:decide` | HR officer |
+| `employee:lookup`, `benefit:read` | Also payroll officer, to choose a person and to read benefit deductions |
 | `overtime:decide:department`, `promotion:request:department`, `performance:review:department` | Supervisor; checked against the reporting line. Rename to `:team` when the extra is built |
 | `compensation:manage`, `payroll:manage`, `promotion:salary-review`, `setting:payroll` | Payroll officer; on hold |
 | `report:payroll` | Payroll officer and payroll report viewer; on hold |

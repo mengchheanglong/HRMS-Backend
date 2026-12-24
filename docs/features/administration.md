@@ -10,7 +10,7 @@ Policy values and the audit log. Accounts are in [auth](auth.md), leave types in
 
 | Table | Columns |
 | --- | --- |
-| `app_settings` | `key` unique, `category` (`SYSTEM`, `HR`), `value_type` (`TEXT`, `INTEGER`, `DECIMAL`, `BOOLEAN`), `value`, `description`. Rows are seeded; the application never adds or removes keys |
+| `app_settings` | `key` unique, `category` (`SYSTEM`, `HR`; extra: `PAYROLL`), `value_type` (`TEXT`, `INTEGER`, `DECIMAL`, `BOOLEAN`), `value`, `description`. Rows are seeded; the application never adds or removes keys |
 | `audit_events` | `occurred_at`, `actor_user_id` nullable, `actor_service` nullable, `actor_name`, `category` (`BUSINESS`, `TECHNICAL`), `action`, `record_type`, `record_id`, `record_revision` nullable, `subject_employee_id` nullable, `outcome` (`SUCCESS`, `DENIED`, `FAILED`), `changes jsonb`, `reason_category` nullable, `correlation_id`. Append-only, enforced by database rights |
 
 ### Settings

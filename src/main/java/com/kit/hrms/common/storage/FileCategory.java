@@ -2,32 +2,25 @@ package com.kit.hrms.common.storage;
 
 import java.util.Set;
 
-/** Allowed types and sizes. See docs/api-conventions.md, section 7. */
+/** Allowed types. Every file may have up to 5 MB. See docs/api-conventions.md, section 7. */
 public enum FileCategory {
-    STAFF_DOCUMENT(10, true),
-    LEAVE_ATTACHMENT(10, true),
-    REQUESTED_DOCUMENT(10, true),
-    CONTRACT(10, true),
-    CV(5, false),
-    APPLICANT_DOCUMENT(5, true),
-    CERTIFICATE(5, true);
+    STAFF_DOCUMENT("application/pdf", "image/jpeg", "image/png", "text/plain"),
+    REQUESTED_DOCUMENT("application/pdf", "image/jpeg", "image/png", "text/plain"),
+    CONTRACT("application/pdf", "image/jpeg", "image/png", "text/plain"),
+    LEAVE_ATTACHMENT("application/pdf", "image/jpeg", "image/png"),
+    CV("application/pdf"),
+    APPLICANT_DOCUMENT("application/pdf", "image/jpeg", "image/png"),
+    CERTIFICATE("application/pdf", "image/jpeg", "image/png");
 
-    private static final Set<String> PDF = Set.of("application/pdf");
-    private static final Set<String> PDF_AND_IMAGES = Set.of("application/pdf", "image/jpeg", "image/png");
+    public static final long MAX_BYTES = 5 * 1024 * 1024L;
 
-    private final long maxBytes;
-    private final boolean imagesAllowed;
+    private final Set<String> contentTypes;
 
-    FileCategory(int maxMegabytes, boolean imagesAllowed) {
-        this.maxBytes = maxMegabytes * 1024L * 1024L;
-        this.imagesAllowed = imagesAllowed;
-    }
-
-    public long maxBytes() {
-        return maxBytes;
+    FileCategory(String... contentTypes) {
+        this.contentTypes = Set.of(contentTypes);
     }
 
     public Set<String> contentTypes() {
-        return imagesAllowed ? PDF_AND_IMAGES : PDF;
+        return contentTypes;
     }
 }

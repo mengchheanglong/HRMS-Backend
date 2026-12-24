@@ -34,6 +34,8 @@ import org.springframework.web.bind.annotation.RestController;
 class AuthController {
 
     private static final String COOKIE = "hrms_refresh";
+    /** Only cleans up the browser. The server ends the session long before, after its inactivity time. */
+    private static final Duration COOKIE_MAX_AGE = Duration.ofDays(1);
 
     private final AuthService authService;
     private final CurrentUserService currentUserService;
@@ -96,7 +98,7 @@ class AuthController {
         ResponseEntity.BodyBuilder response = ResponseEntity.ok();
         if (result.refreshToken() != null) {
             response.header(HttpHeaders.SET_COOKIE,
-                    cookie(result.refreshToken(), properties.session().refreshTtl()).toString());
+                    cookie(result.refreshToken(), COOKIE_MAX_AGE).toString());
         }
         return response.body(ApiResponse.of(new TokenResponse(result.accessToken(), "Bearer", result.expiresIn(),
                 result.mustChangePassword())));

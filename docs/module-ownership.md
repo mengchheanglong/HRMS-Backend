@@ -69,13 +69,14 @@ The first foundation is on `main`, but it was built for the earlier scope. These
 
 **Backend: Long Mengchheang, with `security/` by Hong Thanbrathna**
 
-- [ ] Roles and permissions of [security.md](security.md#3-roles): new seed, `Permissions.java`, one demo account per role. Rename the old codes; keep the payroll roles
-- [ ] `AccessScope`: team scope by reporting line instead of managed departments; the employment check; `requireNotSelf` everywhere
-- [ ] `common`: `DecisionSource`, `AttentionSource`, external IDs, audit category, outcome and correlation ID
-- [ ] Migration: move `personal_email` and `phone` into the private contact; stop using `gender`, `date_of_birth` and `address`, which the specification forbids (the team decides when to drop the columns); keep `khmer_name` and `hire_date`; add external IDs, revisions and the published fields; positions no longer belong to a department; `appointments` and `reporting_lines` replace `employee_assignments`
-- [ ] New interfaces of [module-interfaces.md](module-interfaces.md), next to the packages of the extras, which stay
-- [ ] Setting defaults of [administration](features/administration.md#settings), notification types, files of 5 MB with TXT
-- [ ] The shared fixture BASE and the local fixtures LF-HRMS-01 to 07 as demo and test data, with the fixture clock
+- [x] Roles and permissions of [security.md](security.md#3-roles): new seed, `Permissions.java`, one demo account per role. Rename the old codes; keep the payroll roles
+- [x] `AccessScope`: team scope by reporting line instead of managed departments; the employment check; `requireNotSelf` everywhere
+- [x] `common`: `DecisionSource`, `AttentionSource`, external IDs, audit category, outcome and correlation ID
+- [x] Migration: move `personal_email` and `phone` into the private contact; stop using `gender`, `date_of_birth` and `address`, which the specification forbids (the team decides when to drop the columns); keep `khmer_name` and `hire_date`; add external IDs, revisions and the published fields; positions no longer belong to a department; `appointments` and `reporting_lines` replace `employee_assignments`
+- [x] New interfaces of [module-interfaces.md](module-interfaces.md), next to the packages of the extras, which stay. Implemented so far: `EmployeeLookup`, `OrganizationLookup`, `ReportingLines` and `UserAccounts`; the owners build the others
+- [x] Setting defaults of [administration](features/administration.md#settings), notification types, files of 5 MB with TXT
+- [x] The shared fixture BASE and the local fixtures LF-HRMS-01 to 03 as test data, with the fixture clock
+- [ ] The rest of LF-HRMS-04 to 07: each module adds its records to `src/test/resources/fixtures/` with its first table
 
 **Frontend: Vy Seoul.** See [the frontend checklist](https://github.com/mengchheanglong/HRMS-Frontend/blob/main/docs/feature-ownership.md#2-foundation-update).
 

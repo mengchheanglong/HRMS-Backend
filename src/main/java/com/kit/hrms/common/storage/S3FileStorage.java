@@ -42,7 +42,7 @@ class S3FileStorage implements FileStorage {
     @Override
     public StoredFile store(FileCategory category, MultipartFile file) {
         try {
-            return store(category, file.getOriginalFilename(), file.getBytes());
+            return store(category, file.getOriginalFilename(), file.getContentType(), file.getBytes());
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
@@ -50,8 +50,12 @@ class S3FileStorage implements FileStorage {
 
     @Override
     public StoredFile store(FileCategory category, String fileName, byte[] content) {
+        return store(category, fileName, null, content);
+    }
+
+    private StoredFile store(FileCategory category, String fileName, String declaredType, byte[] content) {
         String cleanName = validator.cleanName(fileName);
-        String contentType = validator.validate(category, cleanName, content);
+        String contentType = validator.validate(category, cleanName, declaredType, content);
         String key = UUID.randomUUID().toString();
         call("store", () -> {
             ensureBucket();

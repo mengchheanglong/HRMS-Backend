@@ -2,12 +2,13 @@ package com.kit.hrms.support;
 
 import com.kit.hrms.common.audit.AuditEntry;
 import com.kit.hrms.common.audit.AuditRecorder;
+import com.kit.hrms.common.audit.FieldChange;
 import com.kit.hrms.common.response.ApiResponse;
 import com.kit.hrms.common.response.Money;
 import com.kit.hrms.security.AccessScope;
 import com.kit.hrms.security.CurrentUser;
 import com.kit.hrms.security.Permissions;
-import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -41,10 +42,10 @@ public class ProbeController {
         return ApiResponse.of("ok");
     }
 
-    @PreAuthorize("hasAnyAuthority('employee:read:all', 'employee:read:department')")
+    @PreAuthorize("hasAnyAuthority('employee:read:all', 'team:read')")
     @GetMapping("/employees/{id}")
     public ApiResponse<UUID> employee(@PathVariable UUID id) {
-        scope.requireEmployee(id, Permissions.EMPLOYEE_READ_ALL, Permissions.EMPLOYEE_READ_DEPARTMENT);
+        scope.requireEmployee(id, Permissions.EMPLOYEE_READ_ALL, Permissions.TEAM_READ);
         return ApiResponse.of(id);
     }
 
@@ -53,9 +54,15 @@ public class ProbeController {
     @Transactional
     public ApiResponse<UUID> approve(@PathVariable UUID id) {
         scope.requireNotSelf(id);
-        audit.record(new AuditEntry("payroll.probe", "probe", id, id, Map.of("amount", "100.00"),
-                Map.of("amount", "200.00"), null));
+        audit.record(AuditEntry.business("payroll.probe", "probe", id, id,
+                new FieldChange("amount", "100.00", "200.00"), new FieldChange("password", "a", "b")));
         return ApiResponse.of(id);
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/visible")
+    public ApiResponse<Set<UUID>> visible() {
+        return ApiResponse.of(scope.visibleEmployeeIds(Permissions.EMPLOYEE_READ_ALL).orElse(Set.of()));
     }
 
     @PreAuthorize("isAuthenticated()")

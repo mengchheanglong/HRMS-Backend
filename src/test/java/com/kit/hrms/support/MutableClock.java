@@ -6,10 +6,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 
-/** A clock that tests set and move. It starts at 09:00 on 15 January 2027 in Phnom Penh, a Friday. */
+/** A clock that tests set and move. It starts at the fixture time: 10:00 on 23 December 2026 in Phnom Penh, a Wednesday. */
 public class MutableClock extends Clock {
 
-    public static final Instant START = Instant.parse("2027-01-15T02:00:00Z");
+    public static final Instant START = Instant.parse("2026-12-23T03:00:00Z");
 
     private volatile Instant now = START;
 

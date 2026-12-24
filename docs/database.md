@@ -97,6 +97,8 @@ The service checks these first to give a clear message. The database is the fina
 - Adding a required column to a table with rows takes three steps: add nullable, fill, set `NOT NULL`.
 - `report` views break when a column they use changes. The module owner tells the `report` owner in the pull request.
 
+Test fixtures are plain SQL in `src/test/resources/fixtures/`. A module adds its records there, in the file of the matching fixture.
+
 Demo data is not a normal migration. It lives in `db/demo/` and loads only in the `dev` and `staging` profiles.
 
 ## 5. Data rules

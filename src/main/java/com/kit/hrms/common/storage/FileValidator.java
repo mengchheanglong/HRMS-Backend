@@ -2,16 +2,20 @@ package com.kit.hrms.common.storage;
 
 import com.kit.hrms.common.exception.AppException;
 import com.kit.hrms.common.exception.CommonErrorCode;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/** Checks size, extension and the real content type. The type that the client claims is ignored. */
+/** Checks the size, and that the extension, the declared type and the real content agree. */
 @Component
 public class FileValidator {
 
+    private static final String TEXT = "text/plain";
     private static final Map<String, byte[]> SIGNATURES = Map.of(
             "application/pdf", new byte[] {'%', 'P', 'D', 'F', '-'},
             "image/jpeg", new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF},
@@ -20,20 +24,26 @@ public class FileValidator {
     private static final Map<String, Set<String>> EXTENSIONS = Map.of(
             "application/pdf", Set.of("pdf"),
             "image/jpeg", Set.of("jpg", "jpeg"),
-            "image/png", Set.of("png"));
+            "image/png", Set.of("png"),
+            TEXT, Set.of("txt"));
 
-    /** Returns the detected content type. */
-    public String validate(FileCategory category, String fileName, byte[] content) {
+    /**
+     * Returns the detected content type.
+     *
+     * @param declaredType what the client claims, or null when it says nothing
+     */
+    public String validate(FileCategory category, String fileName, String declaredType, byte[] content) {
         if (content.length == 0) {
             throw new AppException(CommonErrorCode.VALIDATION_FAILED, "The file is empty.");
         }
-        if (content.length > category.maxBytes()) {
+        if (content.length > FileCategory.MAX_BYTES) {
             throw new AppException(CommonErrorCode.FILE_TOO_LARGE);
         }
         String extension = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         return category.contentTypes().stream()
-                .filter(type -> startsWith(content, SIGNATURES.get(type)))
+                .filter(type -> type.equals(TEXT) ? isText(content) : startsWith(content, SIGNATURES.get(type)))
                 .filter(type -> EXTENSIONS.get(type).contains(extension))
+                .filter(type -> declaredType == null || declaredType.split(";", 2)[0].strip().equalsIgnoreCase(type))
                 .findFirst()
                 .orElseThrow(() -> new AppException(CommonErrorCode.FILE_TYPE_NOT_ALLOWED));
     }
@@ -46,6 +56,19 @@ public class FileValidator {
             name = "file";
         }
         return name.length() <= 160 ? name : name.substring(name.length() - 160);
+    }
+
+    /** UTF-8 without control characters, and not another known type under a wrong name. */
+    private static boolean isText(byte[] content) {
+        if (SIGNATURES.values().stream().anyMatch(signature -> startsWith(content, signature))) {
+            return false;
+        }
+        try {
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(content)).chars()
+                    .noneMatch(character -> character < ' ' && "\t\n\f\r".indexOf(character) < 0);
+        } catch (CharacterCodingException ex) {
+            return false;
+        }
     }
 
     private static boolean startsWith(byte[] content, byte[] signature) {
