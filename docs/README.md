@@ -32,13 +32,13 @@ Each file is edited by its owner only, so parallel work does not collide.
 | [employee](features/employee.md) | Khemrak Pasey | HRMS01 |
 | [organization](features/organization.md) | Khemrak Pasey | HRMS02 |
 | [employment](features/employment.md) | Khemrak Pasey | HRMS03 |
-| [contract](features/contract.md) | Khemrak Pasey | HRMS04 |
+| [contract](features/contract.md) | Mom Sothireak | HRMS04 |
 | [document](features/document.md) | Mom Sothireak | HRMS05 |
-| [attendance](features/attendance.md) | Hong Thanbrathna | HRMS08, HRMS09 |
+| [attendance](features/attendance.md) | Mom Sothireak | HRMS08, HRMS09 |
 | [leave](features/leave.md) | Hong Thanbrathna | HRMS10 |
 | [selfservice](features/selfservice.md) | Vy Seoul | HRMS12, 13, 14 |
 | [notification](features/notification.md) | Vy Seoul | HRMS23 |
-| [report](features/report.md) | Mom Sothireak | HRMS24 |
+| [report](features/report.md) | Long Mengchheang | HRMS24 |
 | [integration](features/integration.md) | Long Mengchheang | Service API (IR) |
 
 ### Extras
@@ -48,10 +48,10 @@ Kept from the first scope. They start after the required part is finished; what 
 | Feature | Owner |
 | --- | --- |
 | [employee-academic](features/employee-academic.md) | Khemrak Pasey |
-| [attendance-overtime](features/attendance-overtime.md) | Hong Thanbrathna |
+| [attendance-overtime](features/attendance-overtime.md) | Mom Sothireak |
 | [leave-calendar](features/leave-calendar.md) | Hong Thanbrathna |
 | [notification-announcements](features/notification-announcements.md) | Vy Seoul |
-| [report-extras](features/report-extras.md) | Mom Sothireak |
+| [report-extras](features/report-extras.md) | Long Mengchheang |
 | [recruitment](features/recruitment.md) | Mom Sothireak |
 | [lifecycle](features/lifecycle.md) | Mom Sothireak |
 | [performance](features/performance.md) | Mom Sothireak |

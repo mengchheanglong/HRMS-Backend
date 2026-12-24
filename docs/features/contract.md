@@ -1,6 +1,6 @@
 # contract: contract metadata (HRMS04)
 
-**Owner:** Khemrak Pasey · **Requirements:** FR-HRMS-04-01 to 04-04 · **Package:** `modules/contract`
+**Owner:** Mom Sothireak · **Requirements:** FR-HRMS-04-01 to 04-04 · **Package:** `modules/contract`
 
 ## Scope
 

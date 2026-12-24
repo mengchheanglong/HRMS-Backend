@@ -1,6 +1,6 @@
 # attendance: work schedules and attendance (HRMS08, HRMS09)
 
-**Owner:** Hong Thanbrathna · **Requirements:** FR-HRMS-08-01 to 08-04, 09-01 to 09-06 · **Package:** `modules/attendance`
+**Owner:** Mom Sothireak · **Requirements:** FR-HRMS-08-01 to 08-04, 09-01 to 09-06 · **Package:** `modules/attendance`
 
 ## Scope
 

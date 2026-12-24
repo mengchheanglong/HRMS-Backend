@@ -44,7 +44,7 @@ Khemrak Pasey · [employment](features/employment.md)
 
 ## HRMS04 Contracts
 
-Khemrak Pasey · [contract](features/contract.md)
+Mom Sothireak · [contract](features/contract.md)
 
 | ID | Requirement | Where |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ Mom Sothireak · [document](features/document.md)
 
 ## HRMS08 Work schedules
 
-Hong Thanbrathna · [attendance](features/attendance.md)
+Mom Sothireak · [attendance](features/attendance.md)
 
 | ID | Requirement | Where |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ Hong Thanbrathna · [attendance](features/attendance.md)
 
 ## HRMS09 Staff attendance
 
-Hong Thanbrathna · [attendance](features/attendance.md)
+Mom Sothireak · [attendance](features/attendance.md)
 
 | ID | Requirement | Where |
 | --- | --- | --- |
@@ -148,7 +148,7 @@ Vy Seoul · [notification](features/notification.md)
 
 ## HRMS24 Dashboard and reports
 
-Mom Sothireak · [report](features/report.md)
+Long Mengchheang · [report](features/report.md)
 
 | ID | Requirement | Where |
 | --- | --- | --- |
@@ -226,7 +226,7 @@ Khemrak Pasey · [Specification](features/employee-academic.md)
 
 ### Overtime
 
-Hong Thanbrathna · [Specification](features/attendance-overtime.md)
+Mom Sothireak · [Specification](features/attendance-overtime.md)
 
 | ID | Requirement | Endpoints and notes |
 | --- | --- | --- |
@@ -251,7 +251,7 @@ Hong Thanbrathna · [Specification](features/leave-calendar.md)
 
 ### Other reports
 
-Mom Sothireak · [Specification](features/report-extras.md)
+Long Mengchheang · [Specification](features/report-extras.md)
 
 | ID | Requirement | Endpoints and notes |
 | --- | --- | --- |
