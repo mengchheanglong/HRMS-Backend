@@ -1,120 +1,153 @@
-# leave: leave types, balances and requests
+# leave: leave types, ledger, requests and availability (HRMS10)
 
-**Owner:** Hong Thanbrathna · **SRS:** 3.6 (LV-01 to LV-07) · **Package:** `modules/leave`
+**Owner:** Hong Thanbrathna · **Requirements:** FR-HRMS-10-01 to 10-08, IR-HRMS-08, 09 · **Package:** `modules/leave`
+
+> The ledger, approval and availability code needs a second reviewer besides the owner. See [module-ownership.md](../module-ownership.md#6-shared-files).
 
 ## Scope
 
-Leave types and entitlements, balances with reservations, requests, decisions, cancellation and a department calendar. Accrual and automatic carry-over are out of scope. No statutory values are assumed.
+Leave types, an exact balance ledger, requests, one decision, cancellation, and the availability window that AMS reads. All types and quantities are fictional; every screen that shows a type says "Demonstration policy, not an official entitlement". Accrual, carry-over, partial cancellation, hourly leave and two-level approval are out of scope.
+
+The leave calendar and bulk openings are extras: [calendar](leave-calendar.md).
 
 ## Data
 
 | Table | Columns |
 | --- | --- |
-| `leave_types` | `code` unique, `name`, `category`, `paid bool`, `requires_balance bool`, `default_entitlement_days`, `requires_attachment bool`, `active bool` |
-| `leave_balances` | `employee_id`, `leave_type_id`, `year`, `entitled_days`, `reserved_days`, `used_days`. Unique by employee, type and year. Check: `entitled - reserved - used >= 0` and none negative |
-| `leave_balance_entries` | `leave_balance_id`, `entry_type`, `days`, `leave_request_id` nullable, `reason`. Append-only. Unique by request, balance and entry type |
-| `leave_requests` | `employee_id`, `leave_type_id`, `start_date`, `end_date`, `day_part`, `total_days`, `reason`, `status`, `approver_employee_id` nullable, `decided_by`, `decided_at`, `decision_reason`, `cancelled_by`, `cancelled_at`, `cancel_reason`, attachment file columns nullable |
-| `leave_request_days` | `leave_request_id`, `employee_id`, `leave_date`, `covers_am bool`, `covers_pm bool`, `days` (1.00 or 0.50), `active bool`. Partial unique indexes on employee and date for active mornings and for active afternoons |
+| `leave_types` | `code varchar(40)` unique, `name`, `balance_tracked`, `confidential`, `status` (`ACTIVE`, `INACTIVE`) |
+| `leave_ledger_entries` | `employee_id`, `leave_type_id`, `leave_year`, `kind`, `quantity numeric(6,2)` signed, `leave_request_id` nullable, `reason`. Append-only. Unique: one `OPENING` per employee, type and year; one `DEBIT` and one `REVERSAL` per request |
+| `leave_balance_locks` | `employee_id`, `leave_type_id`, `leave_year`. One row to lock per balance; it holds no quantity |
+| `leave_requests` | `external_id` unique (`lve_...`), `request_key` unique with the employee, `employee_id`, `leave_type_id`, `start_date`, `end_date`, `day_part`, `quantity`, `approver_note`, `private_reason`, `state`, `decided_by`, `decided_at`, `decision_reason`, `takeover_reason` |
+| `leave_request_halves` | `leave_request_id`, `employee_id`, `leave_date`, `half` (1 or 2), `active`. Partial unique index on employee, date and half where active: the final guard against overlap |
+| `leave_cancellations` | `leave_request_id`, `requested_by`, `direct bool`, `reason`, `state`, `decided_by`, `decided_at`, `decision_reason`, `takeover_reason`. Partial unique index: one pending per request |
+| `availability_windows` | `external_id` unique (`avl_...`), `leave_request_id` unique, `employee_id`, `start_at`, `end_at`, `status`, `revision`, `wire_updated_at`, `shared bool` |
 
 | Enum | Values |
 | --- | --- |
-| `LeaveCategory` | `ANNUAL`, `SICK`, `PERSONAL`, `MATERNITY`, `PATERNITY`, `OTHER` |
-| `DayPart` | `FULL`, `MORNING`, `AFTERNOON` |
-| `LeaveStatus` | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` |
-| `BalanceEntryType` | `GRANT`, `ADJUST`, `RESERVE`, `RELEASE`, `USE`, `RESTORE` |
+| `DayPart` | `FULL`, `FIRST_HALF`, `SECOND_HALF` |
+| `LeaveState` | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `CANCELLED` |
+| `LedgerKind` | `OPENING`, `ADJUSTMENT`, `DEBIT`, `REVERSAL` |
+| `CancellationState` | `PENDING`, `ACCEPTED`, `DECLINED` |
+| `AvailabilityStatus` | `UNAVAILABLE`, `CANCELLED` |
 
 ```mermaid
 stateDiagram-v2
-  [*] --> PENDING : reserve days
-  PENDING --> APPROVED : reserved becomes used
-  PENDING --> REJECTED : release
-  PENDING --> CANCELLED : employee cancels, release
-  APPROVED --> CANCELLED : HR cancels future leave, restore
+  [*] --> PENDING : balance and availability unchanged
+  PENDING --> APPROVED : debit and window
+  PENDING --> REJECTED : reason
+  PENDING --> WITHDRAWN : by the employee
+  APPROVED --> CANCELLED : reversal, window cancelled
 ```
+
+| Demonstration type | Tracked | Opening per year | Confidential |
+| --- | --- | --- | --- |
+| `DEMO-ANNUAL` | Yes | 10.00 | No |
+| `DEMO-PERSONAL` | Yes | 3.00 | No |
+| `DEMO-PRIVATE` | Yes | 5.00 | Yes |
 
 ## API
 
 | Method | Path | Access | Purpose | Req |
 | --- | --- | --- | --- | --- |
-| `GET` | `/leave-types` | Signed in | List, not paged. Filter: `active` | LV-01 |
-| `POST` | `/leave-types` | `leave-type:manage` | Create | LV-01 |
-| `PUT` | `/leave-types/{id}` | `leave-type:manage` | Update or deactivate | LV-01 |
-| `GET` | `/leave-balances` | `leave:read:all` | List. Filters: `year`*, `departmentId`, `employeeId`, `leaveTypeId`. Sort: `employeeName` | LV-01, LV-07 |
-| `POST` | `/leave-balances/grant` | `leave-balance:adjust` | Create missing balances for a year from the default entitlements | LV-01 |
-| `POST` | `/leave-balances/{id}/adjust` | `leave-balance:adjust` | Change the entitlement; reason required | LV-01 |
-| `GET` | `/leave-balances/{id}/entries` | `leave:read:all` | Balance history, not paged | LV-01 |
-| `GET` | `/me/leave-balances` | Own | Own balances for a `year` | LV-07, SELF-03 |
-| `GET` | `/me/leave-requests` | Own | Own requests. Filters: `status`, `year` | LV-07, SELF-03 |
-| `POST` | `/me/leave-requests/preview` | Own | Count days and check rules without saving | LV-03, LV-04 |
-| `POST` | `/me/leave-requests` | Own | Submit (multipart, attachment optional) | LV-02 |
-| `GET` | `/me/leave-requests/{id}` | Own | Own request detail | LV-07 |
-| `POST` | `/me/leave-requests/{id}/cancel` | Own | Cancel a pending request | LV-06 |
-| `GET` | `/leave-requests` | `leave:read:all`, `:department` or approver | List. Filters: `status`, `departmentId`, `employeeId`, `leaveTypeId`, `from`, `to`, `assignedToMe`. Sort: `startDate`, `createdAt` | LV-05, LV-07 |
-| `GET` | `/leave-requests/{id}` | `leave:read:all`, approver or own | Detail with balance after approval | LV-05 |
-| `GET` | `/leave-requests/{id}/attachment` | `leave:read:all`, approver or own | Download the attachment | LV-02 |
-| `POST` | `/leave-requests/{id}/approve` | `leave:decide:all` or approver | Approve | LV-05, LV-06 |
-| `POST` | `/leave-requests/{id}/reject` | `leave:decide:all` or approver | Reject; reason required | LV-05, LV-06 |
-| `POST` | `/leave-requests/{id}/cancel` | `leave:cancel-approved` | Cancel approved future leave; reason required | LV-06 |
-| `GET` | `/leave-calendar` | `leave:read:all` or `:department` | Pending and approved leave, not paged. `from`*, `to`* (up to 62 days), `departmentId` | LV-07 |
+| `GET` | `/leave-types` | Signed in | List, not paged. Employees get active types; supervisors get no confidential ones except as an employee | 10-01 |
+| `POST` | `/leave-types` | `leave-type:manage` | Create | 10-01 |
+| `PUT` | `/leave-types/{id}` | `leave-type:manage` | Update | 10-01 |
+| `POST` | `/leave-types/{id}/deactivate` | `leave-type:manage` | Stop new requests | 10-01 |
+| `GET` | `/leave-balances` | `leave:read:all` | Balances. Filters: `year`*, `employeeId`, `departmentId`, `leaveTypeId`. Sort: `employeeName` | 10-02, 10-08 |
+| `GET` | `/leave-ledger` | `leave:read:all` | Entries of `employeeId`*, `leaveTypeId`*, `year`*, not paged | 10-02 |
+| `POST` | `/leave-ledger/openings` | `leave-balance:adjust` | Record an opening | 10-02 |
+| `POST` | `/leave-ledger/adjustments` | `leave-balance:adjust` | Add or subtract; reason required | 10-02 |
+| `GET` | `/me/leave-balances` | Own | Own balances of a `year` | 10-08, 12-03 |
+| `GET` | `/me/leave-ledger` | Own | Own entries. `leaveTypeId`*, `year`* | 10-08 |
+| `POST` | `/me/leave-requests/preview` | Own | Quantity and problems, nothing saved | 10-03 |
+| `GET` | `/me/leave-requests` | Own | Own requests. Filters: `year`, `state` | 10-08, 12-03 |
+| `POST` | `/me/leave-requests` | Own | Submit | 10-03 |
+| `GET` | `/me/leave-requests/{id}` | Own | Own detail | 10-08 |
+| `POST` | `/me/leave-requests/{id}/withdraw` | Own | Withdraw a pending one | 10-06 |
+| `POST` | `/me/leave-requests/{id}/cancellation` | Own | Ask to cancel approved leave before it starts | 10-07 |
+| `GET` | `/leave-requests` | `leave:read:all` or `:team` | Requests in scope. Filters: `state`, `employeeId`, `departmentId` (HR), `leaveTypeId`, `from`, `to`, `assignedToMe`. Sort: `startDate`, `submittedAt` | 10-04, 10-08 |
+| `GET` | `/leave-requests/{id}` | `leave:read:all` or `:team` | Detail for a decision | 10-04 |
+| `POST` | `/leave-requests/{id}/approve` | Decision maker | Approve with the quantity shown | 10-05 |
+| `POST` | `/leave-requests/{id}/reject` | Decision maker | Reject; reason required | 10-06 |
+| `POST` | `/leave-requests/{id}/cancel` | `leave:cancel-approved` | HR cancels directly, also after the start; reason required | 10-07 |
+| `GET` | `/leave-cancellations` | `leave:read:all` or `:team` | Cancellation requests in scope. Filters: `state`, `assignedToMe` | 10-07 |
+| `POST` | `/leave-cancellations/{id}/accept` | Decision maker | Accept | 10-07 |
+| `POST` | `/leave-cancellations/{id}/decline` | Decision maker | Decline; reason required | 10-07 |
+
+"Decision maker" is defined in [security.md](../security.md#6-who-decides).
 
 ## Requests and responses
 
-**`LeaveTypeRequest`**: `code`*, `name`*, `category`*, `paid`*, `requiresBalance`*, `defaultEntitlementDays`* (0-366, steps of 0.5), `requiresAttachment`; `version`* and `active`* on update
+**`LeaveTypeRequest`**: `code`*, `name`*, `balanceTracked`*, `confidential`*; `version`* on update
 
-**`CreateLeaveRequest`** (part `data`; optional part `file`): `leaveTypeId`*, `startDate`*, `endDate`*, `dayPart`* (a half-day needs one date), `reason`* (up to 500)
+**`LedgerEntryRequest`**: `employeeId`*, `leaveTypeId`*, `year`*, `quantity`* (decimal string, two places), `reason`*
 
-**`LeavePreviewResponse`**: `totalDays`, `days[]` (`date`, `kind`, `days`), `balances[]` (`year`, `available`, `afterRequest`), `problems[]` (error codes)
+**`CreateLeaveRequest`**: `requestKey`* (UUID, one per form), `leaveTypeId`*, `startDate`*, `endDate`*, `dayPart`*, `approverNote` (up to 500), `privateReason` (up to 500). The preview takes the same fields without the key and the texts
 
-**`LeaveRequestResponse`**: `id`, `employee`, `leaveType` (`id`, `name`, `paid`), `startDate`, `endDate`, `dayPart`, `totalDays`, `reason`, `status`, `approver`, `decision`, `cancellation` (`Decision`), `attachment` (`FileInfo`), `submittedAt`, `canDecide`, `canCancel`. The detail also has `balances[]` (`year`, `available`, `afterApproval`) and `departmentAbsences[]` (`LeaveCalendarItem` for the same dates), so an approver without the manager role can decide
+**`LeavePreviewResponse`**: `quantity`, `days[]` (`date`, `kind`, `quantity`), `balance`, `balanceAfter`, `problems[]` (error codes)
 
-**`LeaveBalanceResponse`**: `id`, `employee`, `leaveType`, `year`, `entitledDays`, `reservedDays`, `usedDays`, `availableDays`
+**`ApproveLeaveRequest`**: `version`*, `expectedQuantity`*, `takeoverReason`
 
-**`GrantBalancesRequest`**: `year`*. Returns `{ "created": 12, "skipped": 88 }`.
+**`LeaveRequestResponse`**: `id`, `employee`, `leaveType` (`Ref`; null and `confidential: true` when hidden), `startDate`, `endDate`, `dayPart`, `quantity`, `approverNote`, `state`, `decision`, `cancellation`, `submittedAt`, `routedTo` (`SUPERVISOR` or `HR`), `routeReason`, `canDecide`, `canWithdraw`, `canRequestCancellation`, `version`. `privateReason` only for the employee and officers with `leave:confidential`. The detail for a decision adds `currentQuantity`, `balanceSufficient` and `teamLeave[]` (name and dates only)
 
-**`AdjustBalanceRequest`**: `entitledDays`*, `reason`*
+**`LeaveBalanceResponse`**: `id`, `employee`, `leaveType`, `year`, `availableDays` (the balance), `requested`, `used`, `opening`, `adjusted`
 
-**`LeaveCalendarItem`**: `requestId`, `employee`, `startDate`, `endDate`, `dayPart`, `status`. It has no leave type or reason.
+**`LedgerEntryResponse`**: `id`, `kind`, `quantity`, `leaveRequestId`, `actor`, `reason`, `createdAt`
+
+## Quantity and window
+
+Each scheduled work date counts `1.00`. A half day counts `0.50`, needs a single date with two scheduled intervals, and means the first or the second interval. Other dates count 0. Nothing is rounded.
+
+| Approved leave | Window starts (inclusive) | Window ends (exclusive) |
+| --- | --- | --- |
+| Full days A to B | A, 00:00 campus time | The day after B, 00:00 campus time |
+| First half of A | First interval start | First interval end |
+| Second half of A | Second interval start | Second interval end |
+
+One request gives one window, also across a weekend. The times are fixed at approval.
 
 ## Rules
 
-1. Only `WORKDAY` dates from `WorkCalendar` count. Holidays and days off add 0. A request with 0 days is refused.
-2. A request cannot overlap a pending or approved one. A morning and an afternoon on one date do not overlap.
-3. Available days are `entitled - reserved - used`. When the type requires a balance, the request must fit.
-4. A request across two years reserves days in each year's balance.
-5. Leave can start up to `leave.max-backdate-days` in the past.
-6. Submitting, deciding and cancelling lock the request, then its balances in a fixed order, and write a balance entry in the same transaction. The unique entry per request is the final guard for "exactly once".
-7. Approval re-checks that the days are still workdays. If the count has changed, it returns `LEAVE_DAYS_CHANGED`, and the employee submits again.
-8. Approval marks reserved days as used. Rejection or cancellation releases them. HR cancellation of approved leave restores them and is allowed only while the start date is in the future.
-9. Nobody decides or cancels their own request as an approver or as HR.
-10. An entitlement cannot go below reserved plus used days.
-11. A type that is in use can be deactivated, but its `paid` and `requiresBalance` values cannot change.
+1. The balance is the sum of the ledger. It is never stored as a number and never negative for a tracked type. A mistake is corrected with a new entry.
+2. `balance_tracked` and `confidential` cannot change after the first request of a type. A used type is deactivated, not deleted.
+3. A request stays in one calendar year, starts at most 30 days back, has a schedule for every date, a quantity above 0, and for a tracked type an opening and enough balance. `PENDING` requests reserve nothing.
+4. Overlap is checked by half days across all types against `PENDING` and `APPROVED` requests, under a lock on the employee.
+5. **Approval** is one transaction. Lock the employee, then the balance. Check again: the request is `PENDING` with the same version, the employee is `ACTIVE`, the actor is the decision maker now, there is no overlap, and the balance is enough. Recalculate the quantity; if it differs from `expectedQuantity`, save nothing. Then save the state, one `DEBIT`, one window (`UNAVAILABLE`, revision 1) and the audit event together.
+6. **Cancellation** is one transaction: `CANCELLED`, one `REVERSAL` equal to the debit, the same window as `CANCELLED` with the next revision and unchanged times, and the audit event. Only whole requests can be cancelled. Until then the leave, debit and window stay.
+7. The employee asks for a cancellation until the day before the start. Once the leave has started, HR decides.
+8. A window is `shared` when the employee's scheduling flag is on at approval. Turning the flag on later shares windows that have not ended, without a new revision. A shared window stays shared, so AMS sees the cancellation.
+9. A confidential request or cancellation is visible before the decision only to officers with `leave:confidential`, also in counts. Without any such officer it waits. After approval others see "On leave" and the dates.
+10. A repeated decision by the same authorized person returns the result already reached, with no second effect. The access checks run first, so nobody else learns the result.
+11. Nobody decides, adjusts or cancels for themselves.
+12. A failed notice never undoes a decision.
 
 ## Errors
 
 | Status | Code | When |
 | --- | --- | --- |
-| 409 | `LEAVE_OVERLAP` | Rule 2 |
-| 409 | `INSUFFICIENT_BALANCE` | Rule 3; the error includes the available days |
-| 409 | `LEAVE_ALREADY_STARTED` | HR cancels leave that has started |
-| 409 | `LEAVE_DAYS_CHANGED` | Rule 7 |
-| 409 | `LEAVE_TYPE_IN_USE` | Rule 11 |
-| 422 | `NO_WORKING_DAYS` | Rule 1 |
-| 422 | `NO_WORK_SCHEDULE` | The employee has no schedule for these dates |
-| 422 | `ATTACHMENT_REQUIRED` | The type needs a document |
-| 422 | `HALF_DAY_SINGLE_DATE` | A half-day over several dates |
+| 409 | `LEAVE_OVERLAP` | Rule 4 |
+| 409 | `INSUFFICIENT_BALANCE` | Also for an adjustment below zero |
+| 409 | `LEAVE_QUANTITY_CHANGED` | Rule 5; the answer has the new quantity |
+| 409 | `NOT_DECISION_MAKER` | The item moved after the page was opened |
+| 409 | `EMPLOYEE_NOT_ACTIVE` | Approval for an employee who is not `ACTIVE` |
+| 409 | `LEAVE_ALREADY_STARTED` | Rule 7 |
+| 409 | `CANCELLATION_PENDING`, `OPENING_EXISTS`, `LEAVE_TYPE_IN_USE` | |
+| 422 | `NO_WORKING_DAYS`, `NO_WORK_SCHEDULE`, `NO_OPENING_BALANCE` | Rule 3 |
+| 422 | `LEAVE_CROSSES_YEAR`, `LEAVE_TOO_LATE`, `HALF_DAY_NOT_POSSIBLE` | Rule 3 |
 
 ## Integration
 
-- **Provides:** `LeaveFeed`.
-- **Uses:** `EmployeeLookup`, `OrganizationLookup`, `ApproverResolver`, `WorkCalendar`, `AttendanceRefresh`, `AppSettings`, `UserAccounts`, `FileStorage`, `NotificationSender`.
-- **Notifies:** `LEAVE_SUBMITTED`, `LEAVE_DECIDED`, `LEAVE_CANCELLED`. The text never includes the leave type or reason.
-- **Audits:** types, entitlement changes, decisions, cancellations.
+- **Provides:** `ApprovedLeave`, `AvailabilitySharing`, `AvailabilityProjectionSource`, a `DecisionSource` and an `AttentionSource`.
+- **Uses:** `WorkSchedules`, `EmployeeLookup`, `ReportingLines`, `DecisionRouter`, `AppSettings`, `NotificationSender`.
+- **Notifies:** `LEAVE_SUBMITTED`, `LEAVE_DECIDED`, `LEAVE_CANCELLATION_SUBMITTED`, `LEAVE_CANCELLATION_DECIDED`. Never the type, reason or balance.
+- **Audits:** types, ledger entries, submissions, decisions, cancellations.
 
 ## Acceptance tests
 
-- LV-03: Friday to Tuesday with a Monday holiday and a Monday-to-Friday schedule counts 2 days.
-- LV-04: with 5 days available and 4 pending, a request for 2 is refused.
-- LV-06: 5 available, submit 2, approve: 3 remain. Two simultaneous approvals deduct once.
-- LV-06: cancelling approved future leave returns the days once.
-- LV-05: the approver on leave falls back to HR; self-approval returns `403`.
-- LV-07: a manager's calendar shows no reasons and no other department.
+- FR-HRMS-10-03: Friday 8 to Monday 11 January 2027 counts 2.00; a weekend only is refused.
+- FR-HRMS-10-03: two overlapping requests of different types sent in parallel: one is saved.
+- FR-HRMS-10-05: 3.00 days and two requests of 2.00 approved in parallel: one is approved, the balance is 1.00, one window exists.
+- FR-HRMS-10-05: a forced failure while saving the window leaves no approval and no debit.
+- FR-HRMS-10-07: accepting a cancellation twice in parallel gives one reversal and window revision 2.
+- FR-HRMS-10-08: AMS receives seven fields; the supervisor sees "On leave".
+- IR-HRMS-09: 4 to 5 January 2027 gives `2027-01-03T17:00:00Z` to `2027-01-05T17:00:00Z`.

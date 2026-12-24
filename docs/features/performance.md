@@ -2,6 +2,8 @@
 
 **Owner:** Mom Sothireak · **SRS:** 3.10 (PERF-01 to PERF-06) · **Package:** `modules/performance`
 
+> **Extra, kept from the first scope** (HRMS15, optional). The required modules come first; see [module-ownership.md](../module-ownership.md#4-build-order). Before you start, bring this file in line with the current [roles and record scope](../security.md) and [interfaces](../module-interfaces.md): where it says `:department`, use the reporting line (`:team`).
+
 ## Data
 
 | Table | Columns |

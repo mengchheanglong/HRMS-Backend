@@ -1,67 +1,60 @@
-# administration: settings and audit
+# administration: policy values and audit
 
-**Owner:** Hong Thanbrathna · **SRS:** 3.17 (ADM-01 to ADM-04) · **Package:** `modules/administration`
+**Owner:** Hong Thanbrathna · **Requirements:** XR-HRMS-07, 09 · **Package:** `modules/administration`
 
 ## Scope
 
-Business settings and the audit log. Accounts and roles are in `auth`. Calendars and work schedules are in `attendance`.
+Policy values and the audit log. Accounts are in [auth](auth.md), leave types in [leave](leave.md), the work calendar in [attendance](attendance.md).
 
 ## Data
 
 | Table | Columns |
 | --- | --- |
-| `app_settings` | `key varchar(80)` unique, `category`, `value_type`, `value text`, `description`. Rows are seeded; the application never adds or removes keys |
-| `audit_events` | `occurred_at`, `actor_user_id` nullable (null means a system job), `actor_name`, `action`, `record_type`, `record_id`, `subject_employee_id` nullable, `before jsonb`, `after jsonb`, `reason`, `request_id`. Append-only, enforced by database permissions |
-
-| Enum | Values |
-| --- | --- |
-| `SettingCategory` | `SYSTEM`, `HR`, `PAYROLL` |
-| `SettingValueType` | `TEXT`, `INTEGER`, `DECIMAL`, `BOOLEAN` |
+| `app_settings` | `key` unique, `category` (`SYSTEM`, `HR`), `value_type` (`TEXT`, `INTEGER`, `DECIMAL`, `BOOLEAN`), `value`, `description`. Rows are seeded; the application never adds or removes keys |
+| `audit_events` | `occurred_at`, `actor_user_id` nullable, `actor_service` nullable, `actor_name`, `category` (`BUSINESS`, `TECHNICAL`), `action`, `record_type`, `record_id`, `record_revision` nullable, `subject_employee_id` nullable, `outcome` (`SUCCESS`, `DENIED`, `FAILED`), `changes jsonb`, `reason_category` nullable, `correlation_id`. Append-only, enforced by database rights |
 
 ### Settings
 
-| Key | Category | Default | Used by |
-| --- | --- | --- | --- |
-| `organization.name` | SYSTEM | `Kirirom Institute of Technology` | Payslip, page header |
-| `organization.address` | SYSTEM | empty | Payslip |
-| `organization.contact-email` | SYSTEM | empty | Careers page |
-| `contract.reminder-lead-days` | HR | `30` | contract |
-| `attendance.late-grace-minutes` | HR | `0` | attendance |
-| `leave.max-backdate-days` | HR | `7` | leave |
-| `reminder.task-days` | HR | `2` | lifecycle |
-| `reminder.training-days` | HR | `3` | training |
-| `reminder.review-days` | HR | `3` | performance |
-| `payroll.default-currency` | PAYROLL | `USD` | Payroll forms |
+| Key | Category | Default | Policy | Used by |
+| --- | --- | --- | --- | --- |
+| `contract.reminder-lead-days` | HR | `60` | POL-HRMS-06 | contract |
+| `employment.reminder-lead-days` | HR | `30` | POL-HRMS-27 | employment |
+| `attendance.late-grace-minutes` | HR | `10` | POL-HRMS-10 | attendance |
+| `attendance.correction-window-days` | HR | `14` | POL-HRMS-11 | attendance |
+| `leave.max-backdate-days` | HR | `30` | POL-HRMS-17 | leave |
+| `report.small-group-minimum` | HR | `3` | POL-HRMS-21 | report |
+| `report.export-max-rows` | SYSTEM | `5000` | POL-HRMS-22 | report |
+| `session.inactivity-minutes` | SYSTEM | `30` | POL-HRMS-23 | auth |
+| `file.max-size-mb` | SYSTEM | `5` | POL-HRMS-07 | document |
 
-A module that needs a new setting adds the seed row in its own migration and this table in the same pull request.
+The campus time zone (POL-HRMS-24) and the snapshot limits (POL-HRMS-25) are application configuration, not rows here. A module that needs a new setting adds the seed row in its own migration and this table in the same pull request.
 
 ## API
 
 | Method | Path | Access | Purpose | Req |
 | --- | --- | --- | --- | --- |
-| `GET` | `/settings/organization` | Signed in | Organization name, address and contact email | ADM-01 |
-| `GET` | `/settings` | `setting:system`, `setting:hr` or `setting:payroll` | Settings in the caller's categories, not paged | ADM-01 |
-| `PUT` | `/settings/{key}` | Permission of the setting's category | Change one value | ADM-01, ADM-04 |
-| `GET` | `/audit-events` | `audit:read` | Search. Filters: `from`, `to`, `actorUserId`, `action`, `recordType`, `recordId`, `subjectEmployeeId`. Sort: `occurredAt` | ADM-03 |
-| `GET` | `/audit-events/{id}` | `audit:read` | Detail with before and after | ADM-03 |
+| `GET` | `/settings` | `setting:system` or `setting:hr` | Settings in the caller's categories, not paged | XR-09 |
+| `PUT` | `/settings/{key}` | Permission of the setting's category | Change one value | XR-09 |
+| `GET` | `/audit-events` | `audit:read:business` or `audit:read:technical` | Search in the caller's category. Filters: `from`, `to`, `actorUserId`, `action`, `recordType`, `recordId`, `subjectEmployeeId`, `correlationId`. Sort: `occurredAt` | XR-07 |
+| `GET` | `/audit-events/{id}` | Same as the list | One event | XR-07 |
 
 There is no endpoint to create, change or delete audit events.
 
 ## Requests and responses
 
-**`SettingResponse`**: `key`, `category`, `valueType`, `value` (string), `description`, `updatedBy`, `updatedAt`, `version`
+**`SettingResponse`**: `key`, `category`, `valueType`, `value` (string), `description`, `policyId`, `updatedAt`, `version` · **`UpdateSettingRequest`**: `value`*, `version`*
 
-**`UpdateSettingRequest`**: `value`*, `version`*
-
-**`AuditEventResponse`**: `id`, `occurredAt`, `actor` (`Ref` or null), `action`, `recordType`, `recordId`, `subjectEmployee` (`Ref`), `reason`, `requestId`; detail adds `before`, `after`
+**`AuditEventResponse`**: `id`, `occurredAt`, `actor` (`Ref` or null), `service`, `action`, `recordType`, `recordId`, `recordRevision`, `subjectEmployee` (`Ref`), `outcome`, `reasonCategory`, `correlationId`; the detail adds `changes[]` (`field`, `before`, `after`)
 
 ## Rules
 
-1. Values are checked against their type and range: day counts from 0 to 365, currency `USD` or `KHR`.
-2. A setting change applies to later operations only. It never recalculates history.
-3. An audit event is written in the same transaction as the change.
-4. `AuditRecorder` removes fields named `password`, `token`, `hash` or `secret`. For `compensation.*` and `payroll.*` actions it keeps field names and drops values. This is a second guard; modules must not send them.
-5. Audited actions are listed under "Audits" in each feature file. ADM-02 requires: accounts, roles, compensation, contracts, attendance, leave, promotions, transfers, benefit enrollment, reviews and payroll decisions.
+1. Values are checked against their type and range. An invalid value in configuration stops the start; the application never falls back silently.
+2. A change applies to later actions only. It never recalculates an approved quantity, a ledger entry or a recorded attendance day.
+3. A business audit event is written in the same transaction as the change. If it cannot be written, the change is not saved.
+4. For restricted and contract fields, `changes` holds the field name only. Free-text reasons stay on the business record; the event holds a safe `reasonCategory`.
+5. `AuditRecorder` removes fields named `password`, `token`, `hash` or `secret` as a second guard. Modules must not send them.
+6. An HR officer without `document:restricted` sees that an event about a restricted record happened, but not the record's title.
+7. Audited actions are listed under "Audits" in each feature file. They include every opening of a restricted or contract file or field group, every export, and every denied access.
 
 ## Errors
 
@@ -73,10 +66,11 @@ There is no endpoint to create, change or delete audit events.
 
 - **Provides:** `AppSettings`, and the implementation of `common.audit.AuditRecorder`.
 - **Uses:** `EmployeeLookup` for names.
+- **Audits:** setting changes.
 
 ## Acceptance tests
 
-- ADM-01: HR cannot see or change a `SYSTEM` or `PAYROLL` setting.
-- ADM-02: one test per area in rule 5 finds the event with actor, time and record.
-- ADM-03: `UPDATE` and `DELETE` on `audit_events` fail for the application's database user.
-- A payroll line change is audited without its amount.
+- XR-HRMS-07: an attendance correction, a leave approval and the opening of a contract file can be found with actor, record, time and outcome, and show no private value.
+- XR-HRMS-07: `UPDATE` and `DELETE` on `audit_events` fail for the application's database user.
+- XR-HRMS-07: when the audit insert fails, the business change is rolled back.
+- XR-HRMS-09: with the grace period changed from 10 to 5, a new check-in 7 minutes late is flagged and an old one is not.

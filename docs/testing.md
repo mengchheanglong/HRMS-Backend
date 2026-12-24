@@ -14,8 +14,8 @@ Do not use H2. The schema relies on PostgreSQL features. Repository tests that o
 
 - Unit tests end in `Test`; integration tests end in `IT` and run in `./mvnw verify`.
 - Start `@DisplayName` with the requirement ID.
-- Use the fixed clock. A test must not depend on today's date.
-- Extend `support/IntegrationTest`. `accounts.asRole("HR_ADMIN")` signs a request, and `clock` moves time.
+- Use the fixed clock. The fixture time is `2026-12-23T03:00:00Z`, Wednesday 10:00 in Phnom Penh. A test must not depend on today's date.
+- Extend `support/IntegrationTest`. `accounts.asRole("HR_OFFICER")` signs a request, and `clock` moves time.
 - Each integration test creates its own data through `support/` fixtures and does not rely on order.
 - All integration tests share one application context and one set of containers to stay fast. A new `@MockitoBean` or property starts another context, so avoid them.
 - Names and amounts are fictional.
@@ -24,33 +24,48 @@ Do not use H2. The schema relies on PostgreSQL features. Repository tests that o
 
 | Case | Where |
 | --- | --- |
-| The six access tests in [security.md](security.md#8-tests-every-module-must-have) | Every module |
-| Two threads perform the same action; exactly one succeeds | Leave approval, check-in, promotion apply, applicant hire, payroll finalization |
-| Decimal and rounding | Payroll: USD and KHR |
-| Date boundaries | Contracts, assignments, compensation, leave across a holiday |
-| Upload with a false extension, too large, empty | Every upload |
+| The access tests in [security.md](security.md#9-tests-every-module-must-have) | Every module |
+| Two threads do the same thing; one effect | Check-in, leave submit, approve and cancel, correction decision, taking an HR request, unit moves |
+| A forced failure in the middle leaves nothing | Registration, status change, leave approval and cancellation, file upload |
+| Raw responses compared per role | Employee profile, confidential leave, documents, contracts, reports |
+| Decimals and time | Leave quantity and window; work minutes; dates in another browser time zone |
+| Upload with a false extension, too large, empty, path in the name | `document` |
 | Migrations run on an empty database | CI, every build |
 
-## 4. Acceptance flows
+Automated tests of leave approval and cancellation, of access, and of the service API are mandatory.
 
-From SRS section 5. Each needs an automated test or a recorded demonstration.
+## 4. Fixtures
 
-| # | Flow | Expected | Owner |
+| Fixture | Holds |
+| --- | --- |
+| BASE | The shared records of the contract: two units, two employees, one window. Do not load others when a test counts BASE records |
+| LF-HRMS-01 | HR accounts with all three add-on roles, and with none |
+| LF-HRMS-02 | An HR officer who is also an employee, for the own-record rule |
+| LF-HRMS-03 | A second team, one separated and one inactive employee |
+| LF-HRMS-04 | Schedules, leave types, opening balances, reporting line |
+| LF-HRMS-05 | Valid and broken files |
+| LF-HRMS-06 | Ten weekdays of attendance for the report |
+| LF-HRMS-07 | A contract that ends in 45 days and a probation that ends in 20 |
+
+The IDs and values are in the specification, section 9.1. Performance uses a separate seed: 30 employees, three months of attendance, a year of leave.
+
+## 5. Acceptance flows
+
+| # | Flow | Passes when | Owner |
 | --- | --- | --- | --- |
-| A1 | Create and assign an employee, repeat the staff ID, renew a contract, use a deactivated account | Duplicate rejected, contract history kept, access denied | Khemrak Pasey, Hong Thanbrathna |
-| A2 | Check in and out, check in twice, leave a day open, correct it, approve overtime | Duplicate rejected, missing checkout flagged, correction audited, overtime approved once | Hong Thanbrathna |
-| A3 | Balance 5 days, submit 2, approve | Balance 3. Overlap, insufficient balance and self-approval rejected | Hong Thanbrathna |
-| A4 | Base 800, overtime 100, bonus 50, allowance 30, deductions 95 | Gross 980, net 885. Finalized entry cannot be edited; the payslip is private | Long Mengchheang |
-| A5 | Publish a vacancy, apply publicly, hire, onboard, complete exit clearance | Exactly one employee; history preserved | Mom Sothireak |
-| A6 | Record a degree, enter weights of 90, finalize a review, add an improvement plan | Weights rejected; access restricted | Mom Sothireak, Khemrak Pasey |
-| A7 | Receive a payslip notice, submit a document request, try another person's record | Notice has no amount; other record not found | Vy Seoul |
-| A8 | Filter and export turnover and training, view payroll totals in two currencies | Totals stay separate; audit events cannot be changed | Mom Sothireak, Hong Thanbrathna |
-| A9 | Approve training and add a certificate, apply a transfer twice, link a benefit allowance twice | Transfer applied once; second allowance rejected | Mom Sothireak, Khemrak Pasey, Long Mengchheang |
+| E2E-01 | Unit and position, new employee, appointment, supervisor, contract and file, schedule, attendance and correction, leave approval, HR request, reports | Each step uses records of the step before. The employee is in both published lists. One debit and one window | Khemrak Pasey, Hong Thanbrathna |
+| E2E-02 | Cancel that leave, with a read by the AMS caller before and after | Balance restored once; same window, `CANCELLED`, higher revision; no type or reason anywhere | Hong Thanbrathna, Long Mengchheang |
+| E2E-03 | Separate an employee while a request, an open page and future leave exist | Both lists agree; access ends at once; items move; history stays | Khemrak Pasey, Vy Seoul |
+| E2E-04 | Clean setup, seed, short run of 01 and 02, restart, restore of data and files | Someone else can do it from the documents | Mom Sothireak, Long Mengchheang |
 
-## 5. Non-functional checks
+Contract tests against the service API: CT-02, 03, 08, 09 and 11 to 18. Long Mengchheang owns them.
+
+Each extra keeps the acceptance tests of its feature file.
+
+## 6. Quality checks
 
 | Requirement | Check |
 | --- | --- |
-| NFR-07 | 100 seeded employees, 5 concurrent users for 60 seconds on employee list and search. 95th percentile under 2 seconds. Record the machine used |
-| NFR-09 | Restore a backup into an empty environment, sign in, and open an employee and a payslip. Record the date and result |
-| NFR-03 | Search test logs for passwords, tokens and salary values |
+| NFR-02, NFR-03 | 10 sessions with mixed roles on the performance seed. 95th percentile under 2 seconds. Record the machine, warm-up and sample size |
+| NFR-10 | Restore a backup of data and files into an empty environment. Record the date and result |
+| NFR-06 | Search test logs for passwords, tokens and restricted values |

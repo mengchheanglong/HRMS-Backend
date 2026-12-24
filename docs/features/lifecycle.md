@@ -2,6 +2,8 @@
 
 **Owner:** Mom Sothireak · **SRS:** 3.9 (LIFE-01 to LIFE-05) · **Package:** `modules/lifecycle`
 
+> **Extra, kept from the first scope** (HRMS07 and HRMS21, optional). The required modules come first; see [module-ownership.md](../module-ownership.md#4-build-order). Before you start, bring this file in line with the current [roles and record scope](../security.md) and [interfaces](../module-interfaces.md): where it says `:department`, use the reporting line (`:team`).
+
 ## Scope
 
 Checklist templates, checklists and tasks, departures, exit clearance and equipment issued to staff.

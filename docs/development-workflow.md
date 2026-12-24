@@ -12,7 +12,7 @@
 Conventional Commits with the module as the scope:
 
 ```
-feat(payroll): finalize a payroll run
+feat(leave): approve a leave request
 fix(leave): release reservation on cancel
 docs(training): add certificate endpoint
 test(auth): cover revoked session
@@ -22,13 +22,13 @@ test(auth): cover revoked session
 
 One module and one topic each; aim for under 400 changed lines. The description says:
 
-1. The requirement IDs covered, for example `LV-05, LV-06`.
+1. The requirement IDs covered, for example `FR-HRMS-10-05`.
 2. What changed and how it was tested.
 3. Contract changes, or "none".
 4. New migrations, or "none".
 5. The matching frontend pull request, if there is one.
 
-At least one other member approves. Changes to shared files also need the reviewer in [module-ownership.md](module-ownership.md#6-shared-files). CI must pass. Use squash merge.
+At least one other member approves. Authorization, file, leave ledger and published-list code needs a second reviewer. Changes to shared files also need the reviewer in [module-ownership.md](module-ownership.md#6-shared-files). CI must pass. Use squash merge.
 
 **Recommended GitHub settings for `main`:** require a pull request, one approval and passing checks; block force pushes and deletion.
 
@@ -60,17 +60,28 @@ The frontend can start as soon as step 2 is done by using mock data that matches
 - [ ] Behaviour matches the feature file, including error codes
 - [ ] `@PreAuthorize` and scope checks are in place and tested
 - [ ] Rules have unit tests; endpoints have integration tests with requirement IDs
-- [ ] Audit entries are written where ADM-02 requires them
+- [ ] Audit entries are written where the feature file lists them
 - [ ] Notifications are sent where listed, without sensitive data
 - [ ] Swagger shows correct requests, responses and errors
 - [ ] No secrets, real personal data or salary values in code, logs or fixtures
 - [ ] The screen works on desktop and mobile, with a keyboard
 - [ ] `./mvnw verify` passes in CI
 
-## 7. Code review checklist
+## 7. Evidence
+
+The project is judged on evidence as well as on code. Keep these up to date from week 1, without real personal data:
+
+- Test results with date, commit, fixture and contract version, and PASS, FAIL, BLOCKED or NOT RUN.
+- A short log of AI-assisted work: what the tool did, who checked it, what was changed.
+- A weekly status: done, next, blocked.
+- Decisions in [decisions.md](decisions.md) and known limitations.
+
+## 8. Code review checklist
 
 - Does it stay inside the module?
 - Can someone reach another person's record by changing an ID?
 - What happens if the request is sent twice, or by two people at once?
-- Is money `BigDecimal`, and is the currency carried with it?
+- Does a raw response hold a field that this role may not see?
+- Is one employee's own record protected from their HR or supervisor role?
+- Is a leave quantity an exact decimal?
 - Is the date the Phnom Penh date?

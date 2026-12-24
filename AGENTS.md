@@ -6,6 +6,13 @@ Instructions for AI coding agents and the people directing them. The nearest `AG
 
 Spring Boot modular monolith for the KIT HRMS. Java 21, Maven, PostgreSQL, Flyway, MinIO. The frontend is a **separate repository**, HRMS-Frontend. Never merge the two, create more repositories, or add frontend code here.
 
+## Scope
+
+- **Required:** the 13 modules and the service API of the detailed HRMS specification (PUB05). They come first. See `docs/requirements.md`.
+- **Extras:** features kept from SRS v0.4, such as announcements, overtime, recruitment and training. Keep existing extras working. Do not remove one, or start a new one before the required part is finished, unless the user asks.
+- **On hold:** payroll and everything that stores salary amounts.
+- Never remove or replace an existing feature because a document does not mention it. Ask first.
+
 ## Before you write code
 
 1. Ask which module the user is working on if it is not clear. Do not guess.
@@ -21,7 +28,9 @@ Spring Boot modular monolith for the KIT HRMS. Java 21, Maven, PostgreSQL, Flywa
 - Never write to another module's tables. Only `report` may read them, and only through its `rpt_*` views.
 - Shared files (`config/`, `common/`, `security/`, `pom.xml`, `application.yml`, workflows, `docs/*.md`) need a separate small pull request reviewed by the backend architecture owner. Stop and tell the user when you need one.
 - Do not add a dependency or a technology outside the agreed stack without approval.
-- Do not add features the SRS excludes: AMS, LMS or Finance integration, SSO, attendance devices, bank transfers, statutory tax or NSSF automation, multi-company tenancy, insurance integration, overnight or rotating shifts, GPS or biometrics.
+- The service API in `integration` is a fixed contract with other products. Never change its paths, fields, codes or check order.
+- Do not store national ID, birth date, home address, family, bank, health, religion, salary or biometric data.
+- Do not add SSO, attendance devices, bank transfers, tax or NSSF automation, multi-company tenancy, overnight or rotating shifts, GPS or biometrics. Do not call AMS or LMS.
 
 ## Module layout
 
@@ -43,9 +52,10 @@ modules/<module>/
 - Success uses `ApiResponse`; failure throws a typed `AppException` with a code from the feature file. Do not build error bodies by hand.
 - Constructor injection only. No field injection.
 - `@Transactional` belongs on service methods. Reads use `readOnly = true`.
-- Money is `BigDecimal` with a currency code, `numeric(14,2)` in the database and a string in JSON. Never `double` or `float`. Round only through `MoneyRounding`.
+- Leave quantities are `BigDecimal` with two places and a string in JSON. Attendance is whole minutes. Never `double` or `float`.
 - Instants are `Instant` and `timestamptz`. HR dates are `LocalDate`. Never call `Instant.now()` or `LocalDate.now()` directly; inject `Clock` and use the `Asia/Phnom_Penh` zone.
 - Enums are stored as text with a `CHECK` constraint. Never store ordinals.
+- `version` protects an edit. `revision` is published and rises only through `EmployeePublication` or the unit and window services. Never mix them.
 - Mutable aggregates carry `@Version`. State changes check the current status first.
 - Every multi-step change runs in one transaction. Uniqueness is enforced by a database constraint as well as by the service.
 - Fetch lists with projections or fetch joins. Do not cause N+1 queries.
@@ -53,10 +63,13 @@ modules/<module>/
 ## Security rules
 
 - Every endpoint has `@PreAuthorize` with a code from `docs/security.md`, or is on the public list there.
-- A permission alone is not enough. Department and own-record access must be checked with `AccessScope` in the service.
-- No one may approve their own request. This applies to every role.
-- Never log or notify passwords, tokens, salary amounts, reasons for sick leave or document contents.
-- Audit entries for compensation and payroll list the changed field names, never the amounts.
+- A permission alone is not enough. Team and own-record access must be checked with `AccessScope` in the service, also for counts, searches, files and exports.
+- A supervisor's team is the current reporting line, never the department.
+- Decisions on leave, cancellations and corrections go through `DecisionRouter`, inside the saving transaction.
+- Nobody decides or changes their own record as supervisor or HR. No role or setting turns this off.
+- Leave out a field that the caller may not see. Never say whether a restricted section holds anything.
+- Never log or notify passwords, tokens, private contacts, leave types or reasons, or document contents.
+- Audit entries for restricted and contract fields list the changed field names, never the values.
 - Files are private. Check access before streaming, and never return a storage key or a public URL.
 - Never commit secrets, `.env` files or real personal data.
 
@@ -71,7 +84,7 @@ modules/<module>/
 - Unit tests for each business rule.
 - An integration test for each endpoint: success, `401`, `403`, wrong scope, validation failure and each conflict code.
 - A concurrency test wherever the feature file says "exactly once".
-- Put the requirement ID in the display name: `@DisplayName("LV-06 approval deducts balance once")`.
+- Put the requirement ID in the display name: `@DisplayName("FR-HRMS-10-05 approval debits the balance once")`.
 
 Run `./mvnw verify` before you report that work is complete. If it was not run or it failed, say so.
 

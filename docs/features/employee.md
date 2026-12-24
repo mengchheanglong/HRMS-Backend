@@ -1,128 +1,92 @@
-# employee: staff records and academic profiles
+# employee: employee information (HRMS01)
 
-**Owner:** Khemrak Pasey · **SRS:** 3.2 (EMP-01 to EMP-05, ACAD-01 to ACAD-04) · **Package:** `modules/employee`
+**Owner:** Khemrak Pasey · **Requirements:** FR-HRMS-01-01 to 01-05, IR-HRMS-07 · **Package:** `modules/employee`
 
 ## Scope
 
-Staff profile, emergency contacts, status history, staff documents, lecturer rank, degrees, subjects and certifications. Department and position come from `organization`; contracts from `contract`; salary from `payroll`.
+One record per employee, with the shared work fields kept apart from the private fields. Unit, position title and status are stored here because they are published, but they change only through [employment](employment.md). Documents are in [document](document.md). Lecturer ranks, degrees, subjects and certifications are an extra: [academic profiles](employee-academic.md).
+
+**Never add** national ID, birth date, gender, home address, family, bank, health, religion, salary or biometric fields, not even as optional ones.
 
 ## Data
 
 | Table | Columns |
 | --- | --- |
-| `employees` | `staff_no varchar(20)` unique, `full_name varchar(160)`, `khmer_name varchar(160)`, `gender` nullable (`FEMALE`, `MALE`, `OTHER`), `date_of_birth` nullable, `work_email` unique nullable, `personal_email`, `phone`, `address`, `hire_date`, `departure_date`, `employment_type`, `status` |
-| `emergency_contacts` | `employee_id`, `name`, `relationship`, `phone` |
-| `employee_status_history` | `employee_id`, `from_status`, `to_status`, `effective_date`, `reason`. Append-only |
-| `employee_documents` | `employee_id`, `category`, `title`, `visible_to_employee bool`, file columns, `archived_at` |
-| `academic_profiles` | `employee_id`, `lecturer_rank`, `employment_type`, `effective_from`, `effective_to` |
-| `academic_degrees` | `employee_id`, `level`, `title`, `field`, `institution`, `graduation_year int`, `is_highest bool`; at most one highest per employee |
-| `subjects` | `code` unique, `name`, `active bool` |
-| `employee_subjects` | `employee_id`, `subject_id`, unique pair |
-| `certifications` | `employee_id`, `name`, `issuer`, `issued_on`, `expires_on` nullable, file columns nullable |
+| `employees` | `external_id` unique (`emp_...`), `staff_no varchar(40)` unique ignoring case, `full_name varchar(160)`, `work_email varchar(254)` nullable, `record_state`, `academic_scheduling bool default false`; published by `employment`: `department_id` nullable, `position_title`, `status` nullable, `status_effective_date`; `revision`, `wire_updated_at` |
+| `employee_private_profiles` | `employee_id` unique, `private_contact varchar(500)`, `internal_note varchar(500)` |
+| `employee_field_history` | `employee_id`, `field`, `old_value`, `new_value`, `effective_date`, `reason`, `revision`. Append-only. Restricted fields record that they changed, without values |
 
 | Enum | Values |
 | --- | --- |
-| `EmployeeStatus` | `ACTIVE`, `SUSPENDED`, `RESIGNED`, `TERMINATED`, `CONTRACT_ENDED`, `INACTIVE` |
-| `EmploymentType` | `FULL_TIME`, `PART_TIME`, `TEMPORARY`, `INTERN` |
-| `DocumentCategory` | `IDENTITY`, `CONTRACT`, `EDUCATION`, `CERTIFICATE`, `MEDICAL`, `OTHER` |
-| `LecturerRank` | `ASSISTANT_LECTURER`, `LECTURER`, `SENIOR_LECTURER`, `ASSISTANT_PROFESSOR`, `ASSOCIATE_PROFESSOR`, `PROFESSOR` |
-| `DegreeLevel` | `ASSOCIATE`, `BACHELOR`, `MASTER`, `DOCTORATE`, `OTHER` |
+| `RecordState` | `DRAFT`, `REGISTERED`, `DISCARDED` |
+| `EmployeeStatus` | `ACTIVE`, `INACTIVE`, `SEPARATED`; null for a draft |
+
+| Name in the specification | Name here |
+| --- | --- |
+| employeeId | `external_id`; the internal key is a UUID |
+| employeeNumber | `staff_no`, `staffNo` |
+| displayName | `full_name`, `fullName` |
+| unit | `department` |
 
 ## API
 
 | Method | Path | Access | Purpose | Req |
 | --- | --- | --- | --- | --- |
-| `GET` | `/employees` | `employee:read:all` or `:department` | Search. Filters: `q` (name, staff number, email), `departmentId`, `positionId`, `status`, `employmentType`. Sort: `fullName`, `staffNo`, `hireDate` | EMP-02 |
-| `GET` | `/employees/lookup` | `employee:lookup` | Active employees for pickers; returns `EmployeeSummary`. Filters: `q`, `departmentId` | EMP-02 |
-| `POST` | `/employees` | `employee:write` | Create an employee and first assignment | EMP-01, ORG-02 |
-| `GET` | `/employees/{id}` | `employee:read:all` or `:department` | Full profile. A manager gets work details only | EMP-01 |
-| `PUT` | `/employees/{id}` | `employee:write` | Update the profile | EMP-01 |
-| `POST` | `/employees/{id}/status-changes` | `employee:write` | Change status with an effective date | EMP-04, EMP-05 |
-| `GET` | `/employees/{id}/status-history` | `employee:read:all` | Status history, not paged | EMP-04 |
-| `GET` | `/employees/{id}/documents` | `employee-document:manage` | Staff documents, not paged | EMP-03 |
-| `POST` | `/employees/{id}/documents` | `employee-document:manage` | Upload a document (multipart) | EMP-03 |
-| `GET` | `/employees/{id}/documents/{documentId}/file` | `employee-document:manage` | Download | EMP-03 |
-| `POST` | `/employees/{id}/documents/{documentId}/archive` | `employee-document:manage` | Hide without deleting | EMP-03 |
-| `GET` | `/employees/{id}/academic-profile` | `employee:read:all` or `:department` | Rank history, degrees, subjects, certifications | ACAD-01 to ACAD-04 |
-| `POST` | `/employees/{id}/lecturer-ranks` | `employee:write` | Record a rank from a date | ACAD-01 |
-| `POST` | `/employees/{id}/degrees` | `employee:write` | Add a degree | ACAD-02 |
-| `PUT` | `/employees/{id}/degrees/{degreeId}` | `employee:write` | Update a degree | ACAD-02 |
-| `DELETE` | `/employees/{id}/degrees/{degreeId}` | `employee:write` | Remove a wrong entry; audited | ACAD-02 |
-| `PUT` | `/employees/{id}/subjects` | `employee:write` | Replace teachable subjects | ACAD-03 |
-| `POST` | `/employees/{id}/certifications` | `employee:write` | Add a certification (multipart, file optional) | ACAD-04 |
-| `PUT` | `/employees/{id}/certifications/{certificationId}` | `employee:write` | Update a certification | ACAD-04 |
-| `GET` | `/employees/{id}/certifications/{certificationId}/file` | `employee:read:all` | Download the certificate | ACAD-04 |
-| `DELETE` | `/employees/{id}/certifications/{certificationId}` | `employee:write` | Remove a wrong entry; audited | ACAD-04 |
-| `GET` | `/subjects` | Signed in | Subject list, not paged. Filter: `active` | ACAD-03 |
-| `POST` | `/subjects` | `employee:write` | Add a subject | ACAD-03 |
-| `PUT` | `/subjects/{id}` | `employee:write` | Rename or deactivate | ACAD-03 |
-| `GET` | `/lecturer-qualifications` | `employee:read:all` or `:department` | Filters: `departmentId`, `degreeLevel`, `rank`, `subjectId`, `certificationExpiresBefore`. Sort: `fullName` | ACAD-04 |
+| `GET` | `/employees` | `employee:read:all` | Search. Filters: `q` (number, name), `departmentId`, `status`, `recordState`. Sort: `fullName`, `staffNo` | 01-05 |
+| `GET` | `/employees/lookup` | `employee:lookup` | Registered employees for pickers; returns `EmployeeSummary`. Filters: `q`, `departmentId`, `status` | 01-05 |
+| `POST` | `/employees/duplicate-check` | `employee:write` | Look for the same number, name or work email before saving | 01-02 |
+| `POST` | `/employees` | `employee:write` | Create a draft | 01-01, 01-02 |
+| `GET` | `/employees/{id}` | `employee:read:all` | Work profile | 01-03 |
+| `PUT` | `/employees/{id}` | `employee:write` | Change name, work email, staff number (draft only) or the scheduling flag | 01-03 |
+| `POST` | `/employees/{id}/discard` | `employee:write` | Discard an unused draft; reason required | 01-01 |
+| `GET` | `/employees/{id}/private-profile` | `employee:restricted` | Private contact and internal note; audited | 01-04 |
+| `PUT` | `/employees/{id}/private-profile` | `employee:restricted` | Change them | 01-04 |
+| `GET` | `/employees/{id}/history` | `employee:read:all` | One dated list of field, appointment, status and reporting-line changes, not paged | 01-05 |
 
 ## Requests and responses
 
-**`CreateEmployeeRequest`**
+**`CreateEmployeeRequest`**: `staffNo`* (1-40), `fullName`* (1-160, any script), `workEmail` (up to 254), `duplicateReason` (required when the check warns)
 
-| Field | Type | Rules |
-| --- | --- | --- |
-| `fullName`* | string | 2-160 |
-| `khmerName` | string | up to 160 |
-| `gender`, `dateOfBirth` | enum, date | optional; birth date in the past |
-| `workEmail`, `personalEmail` | email | work email unique |
-| `phone`* | string | 8-20 digits, optional `+` |
-| `address` | string | up to 500 |
-| `hireDate`* | date | |
-| `employmentType`* | enum | |
-| `departmentId`*, `positionId`* | UUID | not archived; the position belongs to the department |
-| `approverEmployeeId` | UUID | active; not the employee |
-| `emergencyContacts` | list | up to 3, each `name`*, `relationship`*, `phone`* |
+**`DuplicateCheckRequest`**: `staffNo`, `fullName`, `workEmail` · **`DuplicateCheckResponse`**: `numberTaken`, `matches[]` (`staffNo`, `fullName`, `status`)
 
-**`UpdateEmployeeRequest`**: the same without `departmentId`, `positionId` and `approverEmployeeId`, plus `version`*. Department changes go through `organization` or `promotion`.
+**`UpdateEmployeeRequest`**: `fullName`*, `workEmail`, `staffNo`, `academicScheduling`*, `duplicateReason`, `version`*
 
-**`EmployeeSummaryResponse`** (list): `EmployeeSummary` plus `workEmail`, `phone`, `status`, `employmentType`, `hireDate`
+**`PrivateProfile`**: `privateContact`, `internalNote`, `version`
 
-**`EmployeeResponse`**: every field above, plus `id`, `staffNo`, `status`, `departureDate`, `department` (`Ref`), `position` (`Ref`), `approver` (`Ref`), `hasAccount`, `version`. For managers, `gender`, `dateOfBirth`, `personalEmail`, `address` and `emergencyContacts` are null.
+**`EmployeeResponse`**: `id`, `externalId`, `staffNo`, `fullName`, `workEmail`, `recordState`, `status`, `statusEffectiveFrom`, `department` (`Ref`), `position` (`Ref`), `supervisor` (`Ref`), `academicScheduling`, `hasAccount`, `privateProfileAccess` (`ALLOWED` or `RESTRICTED`), `revision`, `version`
 
-**`StatusChangeRequest`**: `status`*, `effectiveDate`* (not in the future), `reason`*
-
-**Document upload**: part `file`*, part `data`: `category`*, `title`*, `visibleToEmployee`
-
-**`DegreeRequest`**: `level`*, `title`*, `field`*, `institution`*, `graduationYear`* (1950 to this year), `highest`
-
-**`LecturerRankRequest`**: `rank`*, `employmentType`*, `effectiveFrom`*
-
-**`CertificationRequest`**: `name`*, `issuer`*, `issuedOn`*, `expiresOn`
+**`HistoryEntry`**: `date`, `kind` (`FIELD`, `APPOINTMENT`, `STATUS`, `REPORTING_LINE`), `field`, `before`, `after`, `actor` (`Ref`), `reason`, `recordedAt`
 
 ## Rules
 
-1. `staffNo` is generated as `KIT-000001` from a database sequence and never changes or repeats.
-2. Creating an employee and the first assignment is one transaction.
-3. Every status change adds a history row. Rows are never edited.
-4. Moving to `RESIGNED`, `TERMINATED`, `CONTRACT_ENDED` or `INACTIVE` deactivates the account in the same transaction. Planned departures use `lifecycle`.
-5. Nothing is deleted when an employee is deactivated.
-6. Marking a degree as highest clears the previous one.
-7. A new rank closes the previous rank the day before it starts.
-8. A manager's `POST` attempts return `403`; records outside their departments return `404`.
+1. `external_id` is random, encodes nothing and is never reused, also after a discard.
+2. The staff number is compared after trimming and without regard to case. A used number is always refused. The same normalized name or work email is only a warning, and saving then needs a reason (POL-HRMS-03).
+3. A returning person keeps the old record; see [employment](employment.md).
+4. `revision` rises by exactly 1 in each transaction that changes the name, work email, unit, position title, status or status date, however many of them change. `wire_updated_at` moves with it and with nothing else.
+5. A change to the staff number, the scheduling flag, the private profile or any local field leaves `revision` alone.
+6. Turning the scheduling flag on calls `AvailabilitySharing`, so windows that have not ended become shared.
+7. An HR officer without `employee:restricted` receives `privateProfileAccess: RESTRICTED` and nothing about whether the fields are filled.
+8. Restricted text is never searched, listed, reported or exported.
+9. A registered employee is never deleted. An HR officer cannot change their own record.
 
 ## Errors
 
 | Status | Code | When |
 | --- | --- | --- |
-| 409 | `DUPLICATE` | Work email or subject code already used |
-| 409 | `EMPLOYEE_NOT_ACTIVE` | The action needs an active employee |
-| 422 | `POSITION_NOT_IN_DEPARTMENT` | |
-| 422 | `ASSIGNMENT_TARGET_ARCHIVED` | Department or position is archived |
+| 409 | `DUPLICATE` | Staff number already used |
+| 409 | `POSSIBLE_DUPLICATE` | Name or email matches and no reason was given |
+| 409 | `INVALID_STATE` | Discarding a registered employee, or changing the number of one |
 
 ## Integration
 
-- **Provides:** `EmployeeLookup`, `EmployeeRegistration`, `EmployeeDepartures`, `EmployeeSelfUpdate`.
-- **Uses:** `OrganizationLookup`, `AssignmentCommands`, `UserAccounts`, `FileStorage`.
-- **Audits:** profile, status, document and academic changes.
+- **Provides:** `EmployeeLookup`, `EmployeePublication` (used by `employment` and `organization` to change published fields), `EmployeeProjectionSource` (used by `integration`).
+- **Uses:** `EmploymentLookup`, `ReportingLines`, `OrganizationLookup`, `UserAccounts`, `AvailabilitySharing`.
+- **Audits:** create, discard, field changes, every read and change of the private profile.
 
 ## Acceptance tests
 
-- EMP-01: two employees created at the same time get different staff numbers.
-- EMP-02: search by Khmer and Latin name; combined filters; page totals respect manager scope.
-- EMP-03: a renamed `.exe` is refused; a file over 10 MB is refused.
-- EMP-05: a deactivated employee keeps every earlier record and cannot sign in.
-- ACAD-04: filter lecturers in a department whose certification expires within 60 days.
-- NFR-07: list and search meet the target with 100 employees.
+- FR-HRMS-01-01: a new draft has an `emp_` ID, no account, and is in neither published employee list.
+- FR-HRMS-01-02: `demo-e-0001` is refused when `DEMO-E-0001` exists; a second person with the same name needs a reason.
+- FR-HRMS-01-03: changing the email gives revision 2 in both projections; changing the private contact afterwards leaves it at 2.
+- FR-HRMS-01-04: raw responses for an officer without the permission, the supervisor and the employee hold neither field, neither field, and only the private contact.
+- FR-HRMS-01-05: Khmer and Japanese names can be searched and are returned unchanged.

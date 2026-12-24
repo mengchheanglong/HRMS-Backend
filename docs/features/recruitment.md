@@ -2,6 +2,8 @@
 
 **Owner:** Mom Sothireak · **SRS:** 3.8 (REC-01 to REC-07) · **Package:** `modules/recruitment`
 
+> **Extra, kept from the first scope** (HRMS06, optional). The required modules come first; see [module-ownership.md](../module-ownership.md#4-build-order). Before you start, bring this file in line with the current [roles and record scope](../security.md) and [interfaces](../module-interfaces.md): where it says `:department`, use the reporting line (`:team`).
+
 ## Scope
 
 Job openings, public careers page, applications, stages, interviews and hiring. Applicants have no accounts and cannot look up their application.

@@ -2,6 +2,8 @@
 
 **Owner:** Mom Sothireak · **SRS:** 3.11 (TRN-01 to TRN-04) · **Package:** `modules/training`
 
+> **Extra, kept from the first scope** (HRMS16, optional). The required modules come first; see [module-ownership.md](../module-ownership.md#4-build-order). Before you start, bring this file in line with the current [roles and record scope](../security.md) and [interfaces](../module-interfaces.md): where it says `:department`, use the reporting line (`:team`).
+
 ## Data
 
 | Table | Columns |

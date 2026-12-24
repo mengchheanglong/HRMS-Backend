@@ -2,6 +2,8 @@
 
 **Owner:** Long Mengchheang · **SRS:** 3.7 (PAY-01 to PAY-09), CON-02, PROM-04, BEN-04 · **Package:** `modules/payroll`
 
+> **Extra, kept from the first scope** (HRMS19, later phase). The required modules come first; see [module-ownership.md](../module-ownership.md#4-build-order). Before you start, bring this file in line with the current [roles and record scope](../security.md) and [interfaces](../module-interfaces.md): where it says `:department`, use the reporting line (`:team`). **On hold:** it stores salary amounts, and the specification forbids salary data in the required version. Keep the design and existing code, but do not add tables or real screens until that rule is lifted.
+
 ## Scope
 
 Effective-dated compensation, monthly runs, calculation, finalization, PDF payslips, and external payment status. Rules are configurable and illustrative. Tax and NSSF are typed in as deductions. No bank transfer, government filing or statutory calculation. **Never present this as certified payroll compliance software.**

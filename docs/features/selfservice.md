@@ -1,86 +1,105 @@
-# selfservice: employee portal and document requests
+# selfservice: portals and HR requests (HRMS12, HRMS13, HRMS14)
 
-**Owner:** Vy Seoul · **SRS:** 3.14 (SELF-01 to SELF-05) · **Package:** `modules/selfservice`
+**Owner:** Vy Seoul · **Requirements:** FR-HRMS-12-01 to 12-04, 13-01 to 13-04, 14-01 to 14-04 · **Package:** `modules/selfservice`
 
 ## Scope
 
-The employee's own profile, contact details, contract summary and schedule, plus HR document requests. Own attendance, leave, payslips, checklists, reviews, training and benefits are served by their own modules:
-
-| Need | Endpoint | Module |
-| --- | --- | --- |
-| Attendance, overtime | `/me/attendance`, `/me/overtime-requests` | attendance |
-| Leave | `/me/leave-balances`, `/me/leave-requests` | leave |
-| Payslips | `/me/payslips` | payroll |
-| Checklists and tasks | `/me/checklists`, `/me/checklist-tasks` | lifecycle |
-| Reviews and plans | `/me/reviews`, `/me/improvement-plans` | performance |
-| Training | `/me/training`, `/me/development-activities` | training |
-| Benefits | `/me/benefits` | benefit |
-| Notifications | `/me/notifications` | notification |
+The employee's own profile, the supervisor's team view and decision queue, and HR service requests. The portals reuse the rules of other modules and own no data except HR requests. Leave and attendance corrections are not HR requests.
 
 ## Data
 
 | Table | Columns |
 | --- | --- |
-| `document_requests` | `employee_id`, `type`, `other_type_text`, `reason`, `status`, `decided_by`, `decided_at`, `decision_reason`, `fulfilled_by`, `fulfilled_at`, file columns nullable |
+| `hr_requests` | `external_id` unique (`hrr_...`), `request_key`, unique with `employee_id`, `category`, `subject varchar(160)`, `details varchar(4000)`, `state`, `assigned_to` nullable (user), `takeover_reason`, `response_text varchar(4000)`, `document_id` nullable, `decision_reason varchar(500)`, `review_started_at`, `closed_at` |
 
 | Enum | Values |
 | --- | --- |
-| `DocumentRequestType` | `EMPLOYMENT_CERTIFICATE`, `SALARY_CERTIFICATE`, `EXPERIENCE_LETTER`, `CONTRACT_COPY`, `OTHER` |
-| `DocumentRequestStatus` | `PENDING`, `APPROVED`, `REJECTED`, `FULFILLED`, `CANCELLED` |
+| `HrRequestCategory` | `CONFIRMATION_LETTER`, `PROFILE_CORRECTION`, `OTHER_HR` |
+| `HrRequestState` | `SUBMITTED`, `IN_REVIEW`, `COMPLETED`, `REJECTED`, `WITHDRAWN` |
+
+```mermaid
+stateDiagram-v2
+  [*] --> SUBMITTED
+  SUBMITTED --> IN_REVIEW : one officer takes it
+  IN_REVIEW --> COMPLETED : text or document
+  IN_REVIEW --> REJECTED : reason
+  SUBMITTED --> WITHDRAWN : by the employee
+  IN_REVIEW --> WITHDRAWN : by the employee
+```
 
 ## API
 
 | Method | Path | Access | Purpose | Req |
 | --- | --- | --- | --- | --- |
-| `GET` | `/me` | Own | Own profile | SELF-01 |
-| `PUT` | `/me/contact` | Own | Update own contact details | SELF-02 |
-| `GET` | `/me/contract` | Own | Current contract summary | SELF-01 |
-| `GET` | `/me/work-schedule` | Own | Schedule for a range. `from`*, `to`* (up to 62 days) | SELF-01 |
-| `GET` | `/me/document-requests` | Own | Own requests. Filter: `status` | SELF-05 |
-| `POST` | `/me/document-requests` | Own | Submit a request | SELF-05 |
-| `POST` | `/me/document-requests/{id}/cancel` | Own | Cancel while pending | SELF-05 |
-| `GET` | `/me/document-requests/{id}/file` | Own | Download the finished document | SELF-05 |
-| `GET` | `/document-requests` | `document-request:manage` | HR queue. Filters: `status`, `type`, `departmentId`, `employeeId`. Sort: `createdAt` | SELF-05 |
-| `GET` | `/document-requests/{id}` | `document-request:manage` | Detail | SELF-05 |
-| `POST` | `/document-requests/{id}/approve` | `document-request:manage` | Accept | SELF-05 |
-| `POST` | `/document-requests/{id}/reject` | `document-request:manage` | Reject; reason required | SELF-05 |
-| `POST` | `/document-requests/{id}/fulfill` | `document-request:manage` | Upload the document (multipart) and finish | SELF-05 |
+| `GET` | `/me` | Own | Own work profile and private contact, read-only | 12-01 |
+| `GET` | `/me/hr-requests` | Own | Own requests. Filter: `state` (repeatable) | 12-03, 14-04 |
+| `POST` | `/me/hr-requests` | Own | Submit | 14-01 |
+| `POST` | `/me/hr-requests/{id}/withdraw` | Own | Withdraw before a final state | 14-04 |
+| `GET` | `/me/hr-requests/{id}/file` | Own | Download the response document | 14-03 |
+| `GET` | `/hr-requests` | `hr-request:manage` | HR queue. Filters: `state`, `category`, `departmentId`, `employeeId`. Sort: `createdAt` | 14-02 |
+| `GET` | `/hr-requests/{id}` | `hr-request:manage` | Detail | 14-02 |
+| `POST` | `/hr-requests/{id}/take` | `hr-request:manage` | Take into review, or take over with a reason | 14-02 |
+| `POST` | `/hr-requests/{id}/complete` | `hr-request:manage`, assigned | Complete (multipart) | 14-03 |
+| `POST` | `/hr-requests/{id}/reject` | `hr-request:manage`, assigned | Reject; reason required | 14-03 |
+| `GET` | `/team` | `team:read` | Current direct reports with today's status, not paged | 13-01 |
+| `GET` | `/team/summary` | `team:read` | Attendance and approved leave per person. `from`*, `to`* | 13-04 |
+| `GET` | `/decisions` | `team:read` or `leave:decide:all` | Pending leave, cancellations and corrections the caller decides now. Filter: `type` | 13-02 |
+
+A decision itself is made on the endpoint of [leave](leave.md) or [attendance](attendance.md). There is no second approval function (13-03).
 
 ## Requests and responses
 
-**`MyProfileResponse`**: `id`, `staffNo`, `fullName`, `khmerName`, `workEmail`, `hireDate`, `employmentType`, `status`, `department`, `position`, `approver`, `contact` (`personalEmail`, `phone`, `address`, `emergencyContacts[]`, `version`)
+**`MyProfileResponse`**: `id`, `staffNo`, `fullName`, `workEmail`, `status`, `statusEffectiveFrom`, `department` (`Ref`), `position` (`Ref`), `supervisor` (`Ref`), `privateContact`
 
-**`UpdateMyContactRequest`**: `personalEmail`, `phone`*, `address`, `emergencyContacts` (up to 3), `version`*
+**`CreateHrRequest`**: `requestKey`* (UUID, created once per form), `category`*, `subject`* (up to 160), `details`* (up to 4,000)
 
-**`MyContractResponse`**: `contractNo`, `type`, `startDate`, `endDate`, `status`. `data` is null when there is no active contract.
+**`TakeHrRequest`**: `reason` (required for a takeover)
 
-**`MyScheduleResponse`**: `days[]` (`date`, `kind`, `start`, `end`)
+**`CompleteHrRequest`** (part `data`: `responseText`; optional part `file`). At least one of the two
 
-**`CreateDocumentRequest`**: `type`*, `otherTypeText` (required for `OTHER`), `reason`* (up to 500)
+**`HrRequestResponse`**: `id`, `employee` (`EmployeeSummary`), `category`, `subject`, `details`, `state`, `assignedTo` (`Ref`, a user; null for the requester), `responseText`, `file` (`FileInfo`), `decisionReason`, `createdAt`, `reviewStartedAt`, `closedAt`
 
-**`DocumentRequestResponse`**: `id`, `employee`, `type`, `otherTypeText`, `reason`, `status`, `decision`, `fulfilledAt`, `file` (`FileInfo`), `createdAt`
+**`TeamMemberResponse`**: `employee`, `status`, `today` (`DayStatus` and `flags[]`)
+
+**`TeamSummaryResponse`**: `employee`, `scheduledDays`, `daysByStatus`, `lateDays`, `workMinutes`, `leave[]` (`startDate`, `endDate`, `quantity`, `leaveType` or null)
+
+**`PendingDecision`**: `type` (`LEAVE`, `LEAVE_CANCELLATION`, `ATTENDANCE_CORRECTION`), `id`, `employee`, `from`, `to`, `submittedAt`, `routedTo`, `routeReason`
 
 ## Rules
 
-1. Employees change only the contact fields above. Any other field in the request is refused as unknown.
-2. Status moves `PENDING` → `APPROVED` → `FULFILLED`, or `PENDING` → `REJECTED` or `CANCELLED`.
-3. HR staff cannot decide or fulfil their own request.
-4. `SALARY_CERTIFICATE`: HR cannot see salaries, so HR records the request and uploads a document prepared by a payroll officer outside the system.
-5. The finished file is available only to the requester and HR.
+1. `/me` never mentions the internal note, a contract or a hidden document, not even as restricted.
+2. An employee who is not `ACTIVE` is refused everywhere. All records stay, and access returns with the status, without repair.
+3. The team comes from current reporting lines, not from the unit. It never holds private fields, contracts, documents, balances or HR requests.
+4. `/decisions` asks every `DecisionSource`. Items of the caller never appear. HR requests are not in it.
+5. The same `requestKey` returns the existing request and creates nothing.
+6. One officer is assigned while a request is in review. Two officers who take it at once: one wins, the other gets `REQUEST_ALREADY_TAKEN` with the name.
+7. The requester sees the state, never the officer or a remark. The supervisor and other employees see nothing.
+8. An officer cannot take, complete or reject their own request.
+9. A response is shown with "Synthetic demonstration, not an official letter". The document is stored with category `HR_RESPONSE`, visible to that employee only.
+10. Completing a `PROFILE_CORRECTION` changes no employee data.
+11. Withdrawal and completion at the same moment leave one result. Final states are not reopened.
 
 ## Errors
 
-Only the common codes: `STALE_VERSION`, `INVALID_STATE`, `SELF_ACTION_FORBIDDEN` and `VALIDATION_FAILED`.
+| Status | Code | When |
+| --- | --- | --- |
+| 409 | `REQUEST_ALREADY_TAKEN` | Rule 6 |
+| 409 | `NOT_ASSIGNED` | The caller is not the assigned officer |
+| 422 | `RESPONSE_REQUIRED` | Neither text nor file |
+| 422 | `TAKEOVER_REASON_REQUIRED` | Taking over without a reason |
 
 ## Integration
 
-- **Uses:** `EmployeeLookup`, `EmployeeSelfUpdate`, `OrganizationLookup`, `ContractLookup`, `WorkCalendar`, `UserAccounts`, `FileStorage`, `NotificationSender`.
-- **Provides:** nothing.
-- **Notifies:** `DOCUMENT_REQUEST_SUBMITTED`, `DOCUMENT_REQUEST_DECIDED`.
-- **Audits:** decisions and fulfilment. Contact changes are audited by `employee`.
+- **Uses:** `EmployeeLookup`, `EmploymentLookup`, `ReportingLines`, `AttendanceDays`, `ApprovedLeave`, `DocumentStore`, every `DecisionSource`, `NotificationSender`.
+- **Provides:** an `AttentionSource` for open HR requests.
+- **Notifies:** `HR_REQUEST_IN_REVIEW`, `HR_REQUEST_DECIDED`.
+- **Audits:** submit, take, takeover, complete, reject, withdraw.
 
 ## Acceptance tests
 
-- SELF-02: sending `hireDate` or `status` in the contact update returns `400` and changes nothing.
-- SELF-05: another employee's document returns `404`; a pending request has no file.
-- An account without a linked employee gets `403 NO_EMPLOYEE_PROFILE` on `/me` endpoints.
+- FR-HRMS-12-01: the raw profile holds no internal note, contract or document field.
+- FR-HRMS-12-04: after a separation the next page, file and action are refused; after a return, access works again.
+- FR-HRMS-13-01: a person in the same unit but with another supervisor is not listed.
+- FR-HRMS-13-03: a request withdrawn while the page was open cannot be approved.
+- FR-HRMS-14-02: an officer cannot take their own request; two officers at once: one succeeds.
+- FR-HRMS-14-03: completing a profile correction leaves the name and revision unchanged.

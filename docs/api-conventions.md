@@ -1,6 +1,6 @@
 # API conventions
 
-These rules apply to every endpoint. Feature files describe only what is specific to them.
+These rules apply to every endpoint except the four service operations under `/hrms`, which follow [their own contract](features/integration.md). Feature files describe only what is specific to them.
 
 ## 1. Basics
 
@@ -9,9 +9,9 @@ These rules apply to every endpoint. Feature files describe only what is specifi
 | Base URL | `/api/v1` |
 | Format | JSON, UTF-8, `camelCase` fields; `multipart/form-data` for uploads |
 | Paths | Plural nouns in kebab-case: `/leave-requests/{id}` |
-| Identifiers | UUID. Human-readable numbers such as `staffNo` are display fields |
+| Identifiers | UUID. Published records also have an `externalId` such as `emp_...`; only the service API uses it as the key. Human-readable numbers such as `staffNo` are display fields |
 | Authentication | `Authorization: Bearer <accessToken>`, except the [public endpoints](security.md#2-public-endpoints) |
-| Dates | `2027-01-15` for HR dates; `2027-01` for a payroll month |
+| Dates | `2027-01-15` for HR dates; `2027-01` for a month in extras |
 | Times | `08:00` for schedule times |
 | Instants | `2027-01-15T01:30:00Z`, always UTC. The client displays Asia/Phnom_Penh |
 | Money | `{"amount": "800.00", "currency": "USD"}`. The amount is a **string** |
@@ -76,6 +76,7 @@ Clients decide by `code`, never by `message`. `fieldErrors` is an empty list whe
 | 401 | `SESSION_REVOKED` | Signed out, account deactivated or password reset. The client goes to login |
 | 403 | `ACCESS_DENIED` | The permission is missing |
 | 403 | `PASSWORD_CHANGE_REQUIRED` | A temporary password must be changed first |
+| 403 | `EMPLOYMENT_NOT_ACTIVE` | The linked employee is not `ACTIVE`. The client shows a neutral page |
 | 403 | `NO_EMPLOYEE_PROFILE` | A `/me` endpoint was called by an account with no linked employee |
 | 403 | `SELF_ACTION_FORBIDDEN` | Acting on one's own request or record where that is forbidden |
 | 404 | `NOT_FOUND` | Does not exist, **or is outside the caller's scope** |
@@ -105,16 +106,15 @@ Every list has a stable final sort by `id`.
 
 ## 6. Concurrent edits
 
-Editable records return `version`. A `PUT` must send the version it read; a mismatch returns `409 STALE_VERSION`. State changes do not need a version: they lock the row and check its status, so repeating one returns `409 INVALID_STATE` and has no second effect.
+Editable records return `version`. A `PUT` must send the version it read; a mismatch returns `409 STALE_VERSION`. State changes lock the row and check its status, so repeating one has no second effect. Leave approval also sends the `version` and quantity that the decision maker saw. A repeated leave decision or submission by the same authorized person returns the result already reached; everywhere else it returns `409 INVALID_STATE`. Access is always checked first, so a repeat never tells an outsider what was decided.
 
 ## 7. Files
 
 | Category | Types | Maximum size |
 | --- | --- | --- |
-| Staff, leave and requested documents | PDF, JPEG, PNG | 10 MB |
-| CV | PDF | 5 MB |
-| Applicant supporting documents | PDF, JPEG, PNG | 5 MB each, 3 files |
-| Certificates | PDF, JPEG, PNG | 5 MB |
+| Every required upload | PDF, PNG, JPEG, TXT | 5 MB, one file per version |
+| Extra: CV | PDF | 5 MB |
+| Extra: applicant supporting documents | PDF, JPEG, PNG | 5 MB each, 3 files |
 
 - The upload part is named `file` unless the feature file says otherwise. JSON sent with it goes in a part named `data`, with content type `application/json`.
 - The server checks the real content type, not only the extension.
@@ -123,7 +123,7 @@ Editable records return `version`. A `PUT` must send the version it read; a mism
 
 ## 8. CSV exports
 
-`GET .../export` accepts the same filters as its list or report. It returns `text/csv; charset=utf-8` with a byte order mark so Excel shows Khmer text. Text cells starting with `=`, `+`, `-`, `@`, tab or carriage return are prefixed with `'` to block formula injection. The export contains only what the caller may see on screen.
+`GET .../export` accepts the same filters as its list or report. It returns `text/csv; charset=utf-8` with a byte order mark so Excel shows Khmer text. Text cells starting with `=`, `+`, `-`, `@`, tab or carriage return are prefixed with `'` to block formula injection. The export contains only what the caller may see on screen. Above 5,000 rows it is refused, never cut short.
 
 ## 9. Shared shapes
 
@@ -133,11 +133,11 @@ Editable records return `version`. A `PUT` must send the version it read; a mism
 | `EmployeeSummary` | `id`, `staffNo`, `fullName`, `departmentName`, `positionTitle` |
 | `Money` | `amount`, `currency` (`USD` or `KHR`) |
 | `FileInfo` | `id`, `fileName`, `contentType`, `sizeBytes`, `uploadedAt` |
-| `Decision` | `decidedBy` (`Ref`), `decidedAt`, `reason` |
+| `Decision` | `decidedBy` (`Ref`), `decidedAt`, `reason`, `takeoverReason` |
 | `ReasonRequest` | `reason`, at most 500 characters. Optional for `approve`; required for `reject`, `cancel` and anything a feature file marks |
 
 ## 10. Versioning and documentation
 
 - Adding an endpoint or an optional field is compatible. Renaming, removing, retyping or making a field required is breaking and needs coordinated pull requests in both repositories.
 - Swagger UI is available in `dev` and `staging`, and disabled in `prod`.
-- Each controller has one `@Tag` named after its module. Each operation has a summary that starts with its requirement ID, for example `LV-05 Approve a leave request`.
+- Each controller has one `@Tag` named after its module. Each operation has a summary that starts with its requirement ID, for example `FR-HRMS-10-05 Approve a leave request`.

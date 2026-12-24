@@ -1,10 +1,12 @@
 # HRMS-Backend
 
-REST API for the KIT Human Resource Management System (HRMS), a standalone HR platform covering the employee lifecycle from recruitment to departure. AI-Assisted Capstone, Team 7 (Batch 13), based on SRS v0.4.
+REST API for the KIT Human Resource Management System (HRMS): employee records, organization, appointments, contracts, documents, work schedules, attendance, leave, HR requests and reports. It also publishes four read-only lists for the AMS and LMS products. AI-Assisted Capstone, Team 7 (Batch 13).
 
 The web client is in [HRMS-Frontend](https://github.com/mengchheanglong/HRMS-Frontend).
 
-> **Status: foundation.** Sign-in, permissions, the shared parts and the core tables work. Every module has its `api` interfaces; the feature endpoints are still to be built by their owners.
+The 13 required modules follow the detailed HRMS specification of December 2026. Features from the first scope, such as announcements, overtime, recruitment and training, are kept as extras. See [requirements](docs/requirements.md).
+
+> **Status: foundation.** Sign-in, permissions, the shared parts and the core tables work. Every module has its `api` interfaces; the feature endpoints are still to be built by their owners. The code still has the first scope's roles and tables; the [foundation update](docs/module-ownership.md#3-foundation-update) comes next.
 
 ## Stack
 
@@ -86,5 +88,6 @@ Environment variables are listed in [deployment.md](docs/deployment.md#2-environ
 1. Work only inside your own module. See [Module ownership](docs/module-ownership.md).
 2. The feature specification is the contract. Change it in a pull request before changing the code.
 3. Never edit a migration that is already on `main`.
-4. Use fictional data only. Never commit real staff records or secrets; this repository is public.
-5. This release is not certified payroll compliance software. Tax and NSSF amounts are entered manually.
+4. Required modules first. Keep existing extras working, and start new ones after the week 9 checkpoint.
+5. Use fictional data only. Never commit real staff records or secrets; this repository is public.
+6. Leave types and quantities are demonstration values, not a KIT policy or legal entitlement.

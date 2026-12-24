@@ -15,8 +15,9 @@ Columns are defined in each [feature specification](README.md#feature-specificat
 | Foreign keys | `<singular>_id`, always indexed, `ON DELETE RESTRICT` |
 | Children | `ON DELETE CASCADE` only for parts with no history of their own, such as template items |
 | Status and type | `varchar(40)` with a named `CHECK` constraint |
-| Money | `numeric(14,2)` with `currency char(3)` |
-| Hours, days, weights | `numeric(6,2)` |
+| Leave quantities | `numeric(6,2)`, never floating point. Attendance is whole minutes, `integer` |
+| Public IDs | `external_id varchar(64)`, unique, random, with the prefix of the type (`emp_`, `org_`, `avl_`, `lve_`, `hrr_`, `usr_`). The UUID key stays internal |
+| Published revision | `revision bigint`, starts at 1; `wire_updated_at timestamptz` moves with it. Separate from `version` |
 | Dates | `date` for HR dates, `timestamptz` for instants, `time` for schedules |
 | Text | `varchar(n)` for short input, `text` for long. UTF-8 handles Khmer |
 | File columns | `storage_key`, `file_name`, `content_type`, `size_bytes`, `sha256`. Feature files write this as "file columns" |
@@ -31,58 +32,60 @@ The first migration enables the `btree_gist` and `pg_trgm` extensions. The first
 erDiagram
   employees |o--o| users : "signs in as"
   users ||--o{ user_roles : has
-  roles ||--o{ user_roles : granted
   departments |o--o{ departments : "parent of"
-  departments ||--o{ positions : contains
-  employees ||--o{ employee_assignments : "placed by"
-  departments ||--o{ employee_assignments : in
-  positions ||--o{ employee_assignments : as
-  employees ||--o{ contracts : signs
-  employees ||--o{ work_schedules : follows
-  employees ||--o{ attendance_records : records
-  employees ||--o{ overtime_requests : submits
+  employees ||--o{ appointments : holds
+  positions ||--o{ appointments : as
+  departments |o--o{ appointments : in
+  employees ||--o{ employment_status_history : has
+  employees ||--o{ reporting_lines : "reports in"
+  employees ||--o{ reporting_lines : supervises
+  employees ||--o| employee_private_profiles : "kept apart"
+  appointments ||--o{ contracts : "covered by"
+  contracts |o--o| contracts : "followed by"
+  contracts |o--o| documents : "file in"
+  employees ||--o{ documents : has
+  documents ||--|{ document_versions : keeps
+  work_patterns ||--o{ schedule_assignments : "assigned by"
+  employees ||--o{ schedule_assignments : follows
+  employees ||--o{ schedule_exceptions : has
+  employees ||--o{ attendance_events : records
+  employees ||--o{ attendance_days : has
+  employees ||--o{ attendance_corrections : requests
+  leave_types ||--o{ leave_requests : of
   employees ||--o{ leave_requests : submits
-  leave_types ||--o{ leave_balances : defines
-  employees ||--o{ leave_balances : holds
-  contracts ||--o{ compensations : "paid by"
-  compensations ||--o{ compensation_items : includes
-  benefit_types ||--o{ benefit_enrollments : offers
-  benefit_enrollments |o--o{ compensation_items : "may fund"
-  payroll_runs ||--o{ payroll_entries : contains
-  employees ||--o{ payroll_entries : "is paid"
-  payroll_entries ||--o{ payroll_lines : "made of"
-  payroll_entries ||--o{ payroll_source_links : consumes
-  promotion_requests |o--o| employee_assignments : creates
-  promotion_requests |o--o{ compensations : "may adjust"
-  job_openings ||--o{ applicants : receives
-  applicants |o--o| employees : becomes
-  employees ||--o{ checklists : completes
-  employees ||--o{ reviews : receives
-  training_programs ||--o{ training_participations : has
+  leave_requests ||--o{ leave_ledger_entries : "debits and reverses"
+  leave_requests ||--o{ leave_cancellations : "cancelled by"
+  leave_requests ||--o| availability_windows : publishes
+  employees ||--o{ hr_requests : submits
+  hr_requests |o--o| documents : "answered with"
+  users ||--o{ notifications : receives
 ```
+
+`calendar_entries`, `audit_events` and the `integration_*` tables stand alone. The tables of the extras are described in their feature files.
 
 ## 3. Constraints that protect integrity
 
-The service checks these first to give a clear message. The database is the final guard (NFR-04).
+The service checks these first to give a clear message. The database is the final guard.
 
 | Rule | Constraint |
 | --- | --- |
-| Staff number is unique | `uq_employees_staff_no` |
+| Staff number, unit code and position code are unique ignoring case | Unique index on `lower(...)` |
 | One account per employee | `uq_users_employee_id` |
-| One assignment at a time | Exclusion on `employee_assignments` by employee and date range |
-| No overlapping contracts | Exclusion on `contracts` by employee and date range, except cancelled ones |
-| No overlapping schedules | Exclusion on `work_schedules` by employee and date range |
-| One attendance record per day | `uq_attendance_records_employee_id_work_date` |
-| No overlapping compensation | Exclusion on `compensations` by employee and date range |
-| Leave balance never negative | `ck_leave_balances_non_negative` |
-| No double leave booking | Partial unique indexes on `leave_request_days` for pending and approved days |
-| One payroll run per month | `uq_payroll_runs_period_month` |
-| One payroll entry per employee per period | `uq_payroll_entries_employee_id_period_month` |
-| Overtime and unpaid leave used once | `uq_payroll_source_links_source_type_source_id` |
-| Benefit allowance linked once at a time | Exclusion on `compensation_items` by enrollment and date range |
-| Applicant hired once | `uq_applicants_employee_id` |
-| Promotion applied once | `uq_employee_assignments_promotion_request_id` |
-| One notification per event and user | `uq_notifications_event_key_user_id` |
+| One current appointment | Partial unique index on `appointments` where `state = 'CURRENT'` |
+| One open reporting line | Partial unique index on `reporting_lines` where `ended_on is null` |
+| Nobody supervises themselves | `ck_reporting_lines_not_self`; longer chains are checked under a lock |
+| One status row per revision | Unique `(employee_id, employee_revision)` |
+| No overlapping current contracts, one successor each | Exclusion constraint; unique `previous_contract_id` |
+| Contract files stay restricted and hidden | `ck_documents_contract_class` |
+| No overlapping schedules | Exclusion on `schedule_assignments` by employee and date range |
+| One check-in and one check-out per date | Unique `(employee_id, work_date, type)` |
+| One pending correction per date | Partial unique index |
+| No double leave booking, across all types | Partial unique index on `leave_request_halves (employee_id, leave_date, half)` where active |
+| One opening, one debit, one reversal | Three partial unique indexes on `leave_ledger_entries` |
+| Balance never negative | Sum checked under the lock on `leave_balance_locks` |
+| One window per request | Unique `availability_windows.leave_request_id` |
+| One submission per form | Unique `(employee_id, request_key)` on `leave_requests` and `hr_requests` |
+| One notice per event and user | `uq_notifications_event_key_user_id` |
 
 ## 4. Migrations
 
@@ -98,6 +101,9 @@ Demo data is not a normal migration. It lives in `db/demo/` and loads only in th
 
 ## 5. Data rules
 
-- Fictional people only. No real staff, applicant or salary data in any environment before KIT approves it.
-- Accounts, employees, contracts, attendance, leave and payroll rows are never deleted by the application.
-- `audit_events` is append-only. The application's database user has `INSERT` and `SELECT` on it, but not `UPDATE` or `DELETE`. Flyway connects as a separate owner user.
+- Fictional people only. No real staff data in any environment.
+- **Never add columns** for national ID, birth date, gender, home address, family, bank, health, religion, salary or biometric data.
+- The application deletes no registered employee, history, event, correction, ledger entry, request, window or audit event. Resetting an environment is a setup task.
+- `audit_events` and `leave_ledger_entries` are append-only. The application's database user has `INSERT` and `SELECT` on them, but not `UPDATE` or `DELETE`. Flyway connects as a separate owner user.
+- A changed policy value never changes an approved quantity, a ledger entry or the grace period stored with a day.
+- The database and the file store are backed up and restored as one set. After a restore from an older backup, compare the published revisions with the last ones in the access log before opening the service API again.

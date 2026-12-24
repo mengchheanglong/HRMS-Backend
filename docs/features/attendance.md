@@ -1,111 +1,152 @@
-# attendance: schedules, attendance and overtime
+# attendance: work schedules and attendance (HRMS08, HRMS09)
 
-**Owner:** Hong Thanbrathna · **SRS:** 3.5 (ATT-01 to ATT-07) · **Package:** `modules/attendance`
+**Owner:** Hong Thanbrathna · **Requirements:** FR-HRMS-08-01 to 08-04, 09-01 to 09-06 · **Package:** `modules/attendance`
 
 ## Scope
 
-Weekly schedules, holidays, check-in and check-out, corrections and overtime. Schedules are fixed and same-day. Overnight and rotating shifts, devices, GPS and biometrics are out of scope.
+When each employee is expected to work, when they did, and fair corrections. The data gives no pay, score or disciplinary result. Overtime requests are an extra: [overtime](attendance-overtime.md). Night shifts, rotation, several attendance pairs per day, devices, location and photos are out of scope. AMS timetables are a different thing and are not read.
 
 ## Data
 
 | Table | Columns |
 | --- | --- |
-| `work_schedules` | `employee_id`, `effective_from`, `effective_to`. Date ranges cannot overlap for one employee |
-| `work_schedule_days` | `work_schedule_id`, `day_of_week` (1 Monday to 7 Sunday), `start_time`, `end_time`; one row per day, end after start |
-| `holidays` | `holiday_date` unique, `name` |
-| `attendance_records` | `employee_id`, `work_date`, `day_kind`, `scheduled_start`, `scheduled_end`, `check_in_at`, `check_out_at`, `worked_minutes`, `late_minutes`, `early_leave_minutes`, `status`, `corrected bool`. Unique by employee and date |
-| `attendance_corrections` | `attendance_record_id`, `old_check_in_at`, `old_check_out_at`, `old_status`, `new_check_in_at`, `new_check_out_at`, `new_status`, `reason`. Append-only |
-| `overtime_requests` | `employee_id`, `work_date`, `start_time`, `end_time`, `hours`, `reason`, `status`, `approver_employee_id` nullable, `decided_by`, `decided_at`, `decision_reason` |
+| `work_patterns` | `name` unique, `weekly_minutes`, `status` (`ACTIVE`, `INACTIVE`) |
+| `work_pattern_intervals` | `work_pattern_id`, `day_of_week` (1 Monday to 7 Sunday), `position` (1 or 2), `start_time`, `end_time` |
+| `schedule_assignments` | `employee_id`, `work_pattern_id`, `valid_from`, `valid_to` nullable. Date ranges of one employee cannot overlap |
+| `calendar_entries` | `entry_date`, `name`, `state` (`ACTIVE`, `WITHDRAWN`). One active entry per date. Always a non-working day for everyone |
+| `schedule_exceptions` | `employee_id`, `exception_date`, `intervals jsonb` (0-2), `reason`, `active`. One active row per employee and date; replaced rows stay |
+| `attendance_events` | `employee_id`, `work_date`, `type` (`IN`, `OUT`), `occurred_at`. Unique by employee, date and type. Append-only |
+| `attendance_days` | `employee_id`, `work_date`, `effective_in`, `effective_out`, `late_grace_minutes`, `source` (`EVENTS`, `CORRECTION`). Unique by employee and date |
+| `attendance_corrections` | `employee_id`, `work_date`, `kind` (`REQUEST`, `DIRECT`), `old_in`, `old_out`, `new_in`, `new_out`, `no_attendance bool`, `reason`, `state`, `decided_by`, `decided_at`, `decision_reason`, `takeover_reason`. Partial unique index: one pending row per employee and date |
 
 | Enum | Values |
 | --- | --- |
-| `AttendanceStatus` | `OPEN`, `COMPLETE`, `MISSING_CHECKOUT`, `ABSENT`, `ON_LEAVE`, `HOLIDAY` |
-| `OvertimeStatus` | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` |
+| `CorrectionState` | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` |
+| `DayStatus` | See the table below. It is calculated, never stored |
 
-Working on a day off or holiday is a normal record whose `day_kind` is `OFF` or `HOLIDAY`. The screen labels it "Unscheduled".
+### Which schedule applies on a date
+
+First the employee's exception, then a calendar entry, then the assigned pattern. With none of them, the date is "not scheduled".
+
+### Day status: the first match wins
+
+| Status | Condition |
+| --- | --- |
+| `OPEN` | Check-in, no check-out, the date is today |
+| `COMPLETE` | Both effective times exist |
+| `MISSING_CHECK_OUT` | Check-in, no check-out, the date has passed |
+| `ON_LEAVE` | No attendance, and approved leave covers all scheduled intervals |
+| `NON_WORKING` | No attendance and nothing scheduled |
+| `NO_RECORD` | No attendance on a past scheduled date |
+| `AWAITING_CHECK_IN` | No attendance yet on today's scheduled date |
+| `SCHEDULED` | A future scheduled date |
+
+| Flag | Condition |
+| --- | --- |
+| `LATE` | Check-in later than the first scheduled minute not covered by leave, plus the grace period |
+| `PARTIAL_LEAVE` | Approved leave for one half of the day |
+| `LEAVE_OVERLAP` | Attendance on a day of full leave |
+| `UNSCHEDULED` | Attendance without a schedule |
+| `CORRECTED` | The effective times come from a correction |
+
+A `NO_RECORD` day is neutral. Never call it an unauthorized absence.
 
 ## API
 
 | Method | Path | Access | Purpose | Req |
 | --- | --- | --- | --- | --- |
-| `GET` | `/work-schedules` | `schedule:manage` | Schedule history of one employee, not paged. `employeeId`* | ATT-01 |
-| `POST` | `/work-schedules` | `schedule:manage` | Assign a schedule from a date | ATT-01 |
-| `POST` | `/work-schedules/bulk` | `schedule:manage` | Assign one schedule to several employees | ATT-01, ADM-01 |
-| `GET` | `/holidays` | Signed in | Holidays of a `year`*, not paged | ATT-04 |
-| `POST` | `/holidays` | `calendar:manage` | Add a holiday | ATT-04, ADM-01 |
-| `PUT` | `/holidays/{id}` | `calendar:manage` | Change a future holiday | ATT-04 |
-| `DELETE` | `/holidays/{id}` | `calendar:manage` | Remove a future holiday | ATT-04 |
-| `GET` | `/me/attendance/today` | Own | Today's schedule and record | ATT-02 |
-| `POST` | `/me/attendance/check-in` | Own | Check in with server time | ATT-02 |
-| `POST` | `/me/attendance/check-out` | Own | Check out with server time | ATT-02 |
-| `GET` | `/me/attendance` | Own | Own history. Filters: `from`*, `to`* | ATT-07, SELF-03 |
-| `GET` | `/attendance` | `attendance:read:all` or `:department` | List. Filters: `from`*, `to`*, `departmentId`, `employeeId`, `status`, `lateOnly`. Sort: `workDate`, `employeeName` | ATT-07 |
-| `GET` | `/attendance/{id}` | `attendance:read:all` or `:department` | Detail with correction history | ATT-05, ATT-07 |
-| `POST` | `/attendance/corrections` | `attendance:correct` | Correct or add a day | ATT-05 |
-| `GET` | `/me/overtime-requests` | Own | Own requests. Filters: `status`, `from`, `to` | ATT-07, SELF-03 |
-| `POST` | `/me/overtime-requests` | Own | Request overtime | ATT-06 |
-| `POST` | `/me/overtime-requests/{id}/cancel` | Own | Cancel a pending request | ATT-06 |
-| `GET` | `/overtime-requests` | `overtime:decide:all`, `:department` or approver | List. Filters: `status`, `departmentId`, `employeeId`, `from`, `to`, `assignedToMe`. Sort: `workDate`, `createdAt` | ATT-06, ATT-07 |
-| `POST` | `/overtime-requests/{id}/approve` | `overtime:decide:all` or approver | Approve | ATT-06 |
-| `POST` | `/overtime-requests/{id}/reject` | `overtime:decide:all` or approver | Reject; reason required | ATT-06 |
+| `GET` | `/work-patterns` | `schedule:manage` | List, not paged. Filter: `status` | 08-01 |
+| `POST` | `/work-patterns` | `schedule:manage` | Create a pattern | 08-01 |
+| `PUT` | `/work-patterns/{id}` | `schedule:manage` | Change one that was never assigned | 08-01 |
+| `POST` | `/work-patterns/{id}/deactivate` | `schedule:manage` | Stop new assignments | 08-01 |
+| `GET` | `/schedule-assignments` | `schedule:manage` | Schedule history. `employeeId`* | 08-02 |
+| `POST` | `/schedule-assignments` | `schedule:manage` | Assign a pattern from a date | 08-02 |
+| `GET` | `/calendar-entries` | Signed in | Non-working dates of a `year`*, not paged | 08-03 |
+| `POST` | `/calendar-entries` | `calendar:manage` | Add a date, today or later | 08-03 |
+| `POST` | `/calendar-entries/{id}/withdraw` | `calendar:manage` | Withdraw a date, today or later | 08-03 |
+| `GET` | `/schedule-exceptions` | `schedule:manage` | Exceptions. `employeeId`*, `from`*, `to`* | 08-04 |
+| `PUT` | `/schedule-exceptions` | `schedule:manage` | Set or replace one employee's exception for a date | 08-04 |
+| `GET` | `/schedules` | `attendance:read:all` or `:team` | Resulting schedule per date. `employeeId`*, `from`*, `to`* | 08-04 |
+| `GET` | `/me/work-schedule` | Own | Own resulting schedule. `from`*, `to`* | 08-04, 12-02 |
+| `GET` | `/me/attendance/today` | Own | Today's schedule, times and allowed action | 09-01, 12-01 |
+| `POST` | `/me/attendance/check-in` | Own | Check in with server time | 09-01 |
+| `POST` | `/me/attendance/check-out` | Own | Check out with server time | 09-01 |
+| `GET` | `/me/attendance` | Own | Own days. `from`*, `to`* | 09-02, 09-03, 09-06 |
+| `GET` | `/me/attendance/corrections` | Own | Own correction requests. Filter: `state` | 09-04 |
+| `POST` | `/me/attendance/corrections` | Own | Request a correction | 09-04 |
+| `POST` | `/me/attendance/corrections/{id}/withdraw` | Own | Withdraw a pending one | 09-04 |
+| `GET` | `/attendance` | `attendance:read:all` or `:team` | Days. `from`*, `to`*, `employeeId`, `departmentId` (HR), `status`. Sort: `workDate`, `employeeName` | 09-06 |
+| `GET` | `/attendance/{employeeId}/{date}` | `attendance:read:all` or `:team` | One day with original events and every correction | 09-05, 09-06 |
+| `GET` | `/attendance-corrections` | `attendance:correct` or `attendance:read:team` | Requests in the caller's scope. Filters: `state`, `employeeId`, `assignedToMe` | 09-05, 13-02 |
+| `GET` | `/attendance-corrections/{id}` | Decision maker or `attendance:correct` | Detail for a decision | 09-05 |
+| `POST` | `/attendance-corrections/{id}/approve` | Decision maker | Approve | 09-05 |
+| `POST` | `/attendance-corrections/{id}/reject` | Decision maker | Reject; reason required | 09-05 |
+| `POST` | `/attendance/direct-corrections` | `attendance:correct` | HR corrects a day directly | 09-05 |
+
+"Decision maker" is defined in [security.md](../security.md#6-who-decides).
 
 ## Requests and responses
 
-**`WorkScheduleRequest`**: `employeeId`*, `effectiveFrom`*, `days`* (1-7 items: `dayOfWeek`*, `startTime`*, `endTime`*). The bulk form takes `employeeIds`* (up to 200) and succeeds or fails as a whole.
+**`WorkPatternRequest`**: `name`*, `days`* (`dayOfWeek`*, `intervals[]` of 0-2 `start`*, `end`*); `version`* on update · **`WorkPatternResponse`** adds `id`, `weeklyMinutes`, `status`, `assigned`
 
-**`HolidayRequest`**: `date`*, `name`*; `version`* on update
+**`ScheduleAssignmentRequest`**: `employeeId`*, `workPatternId`*, `validFrom`*, `validTo`
 
-**`TodayResponse`**: `date`, `dayKind`, `scheduledStart`, `scheduledEnd`, `record` (or null), `canCheckIn`, `canCheckOut`, `serverTime`
+**`CalendarEntryRequest`**: `date`*, `name`* · **`ScheduleExceptionRequest`**: `employeeId`*, `date`*, `intervals`* (empty for a free day), `reason`*
 
-**`AttendanceResponse`**: `id`, `employee`, `workDate`, `dayKind`, `scheduledStart`, `scheduledEnd`, `checkInAt`, `checkOutAt`, `workedMinutes`, `lateMinutes`, `earlyLeaveMinutes`, `status`, `corrected`, `corrections[]` (detail only)
+**`ScheduleDay`**: `date`, `kind` (`WORKDAY`, `NON_WORKING`, `NOT_SCHEDULED`), `intervals[]`, `source` (`EXCEPTION`, `CALENDAR`, `PATTERN`, or null), `calendarName`; `exceptionReason` for HR only
 
-**`AttendanceCorrectionRequest`**: `employeeId`*, `workDate`* (not in the future), `checkInTime`, `checkOutTime`, `reason`* (5-500). Both times empty records an absence.
+**`TodayResponse`**: `day` (`AttendanceDayResponse`), `canCheckIn`, `canCheckOut`, `serverTime`
 
-**`CreateOvertimeRequest`**: `workDate`*, `startTime`*, `endTime`*, `reason`*
+**`AttendanceDayResponse`**: `employee`, `workDate`, `schedule` (`ScheduleDay`), `effectiveIn`, `effectiveOut`, `elapsedMinutes`, `deductedMinutes`, `workMinutes`, `status`, `flags[]`, `pendingCorrection` (bool); the detail adds `events[]` and `corrections[]`
 
-**`OvertimeResponse`**: `id`, `employee`, `workDate`, `startTime`, `endTime`, `hours`, `reason`, `status`, `approver` (`Ref`), `decision`, `canDecide`
+**`CorrectionRequest`**: `workDate`*, `checkIn`*, `checkOut` (campus times), `reason`* · **`DirectCorrectionRequest`** adds `employeeId`* and `noAttendance`
 
-Check-in and check-out have no request body. The client never sends a time.
+**`CorrectionResponse`**: `id`, `employee`, `workDate`, `kind`, `oldIn`, `oldOut`, `newIn`, `newOut`, `noAttendance`, `reason`, `state`, `decision`, `canDecide`, `routedTo` (`SUPERVISOR` or `HR`), `submittedAt`
+
+Check-in and check-out have no body. Any time, date or employee ID sent by the client is ignored.
 
 ## Rules
 
-1. The work date is the Phnom Penh date of the check-in.
-2. One record per employee per day. A second check-in, or a check-out without an open record, is refused.
-3. The scheduled times are copied to the record, so later schedule changes do not alter history.
-4. Late minutes count from the scheduled start plus `attendance.late-grace-minutes`. Early minutes count back from the scheduled end. Both are 0 on unscheduled days and on half-day leave for the covered half.
-5. Worked minutes are check-out minus check-in. Breaks are not deducted.
-6. The nightly job processes the previous day. An open record becomes `MISSING_CHECKOUT`. A workday without a record becomes `ON_LEAVE` (full-day approved leave), `HOLIDAY` or `ABSENT`. It can run again safely, and catches up on missed days.
-7. When leave is approved or cancelled for past dates, `AttendanceRefresh` recalculates days that have no check-in.
-8. A correction stores old and new values, then recalculates. HR cannot correct their own attendance.
-9. Overtime on a workday must be outside scheduled hours. It must not overlap another pending or approved request. Hours are computed by the server, and are more than 0 and at most 12.
-10. Overtime can be requested up to 30 days ahead and 7 days back.
-11. Only `APPROVED` overtime reaches payroll. An approved request cannot be changed.
-12. A new schedule closes the previous one the day before. It cannot start before a date that already has attendance records.
+1. Intervals are in order, do not overlap and stay on one day. A pattern that has been assigned is never edited; create a new one.
+2. A new assignment ends the open one on the day before. Assignments for past dates do not change. The employee is registered and not `SEPARATED`.
+3. A calendar entry does not approve leave or change an approved quantity. Approved leave on that date goes to the review list.
+4. An exception for a past date needs a reason and is audited.
+5. The work date is the Phnom Penh date. One `IN` and one `OUT` per date, guarded by the unique index, so double clicks create one event. A repeated check-in returns the existing time.
+6. Check-out needs an open check-in of the same date. After midnight it is refused with advice to request a correction.
+7. Work time is the minutes from in to out, minus the part that falls in the scheduled gap. Seconds are cut, nothing is rounded. In 08:05 and out 17:02 with a 12:00-13:00 gap gives 537 elapsed and 477 work minutes.
+8. The grace period is stored with the day, so a later policy change does not alter it.
+9. Status and flags come from one calculator, `AttendanceDays`. Lists, the team summary and reports all use it. There is no nightly job.
+10. A request covers today or up to 14 days back, with in before out and nothing in the future. One pending request per date. It changes nothing until it is approved.
+11. Approval writes the new effective times and history in one transaction. Original events are never changed, and no artificial event is added.
+12. A direct correction by HR needs a reason. It can also set a day to "no attendance".
+13. Nobody decides or corrects their own day. Two decisions at once leave one result.
+14. Ranges cover at most 92 days. A new supervisor sees 92 days back; a former one sees nothing. Leave shows to a supervisor as "On leave" without the type.
 
 ## Errors
 
 | Status | Code | When |
 | --- | --- | --- |
-| 409 | `ALREADY_CHECKED_IN` | A record exists for today |
-| 409 | `NOT_CHECKED_IN` | Nothing to check out |
-| 409 | `ALREADY_CHECKED_OUT` | |
-| 409 | `SCHEDULE_CONFLICT` | Rule 12 |
-| 409 | `OVERTIME_OVERLAP` | Overlaps another request |
-| 422 | `OVERTIME_DURING_SCHEDULE` | Rule 9 |
-| 422 | `OVERTIME_DATE_OUT_OF_RANGE` | Rule 10 |
+| 409 | `NOT_CHECKED_IN` | Check-out without an open check-in of today |
+| 409 | `CORRECTION_PENDING` | A request for that date is pending |
+| 409 | `PATTERN_IN_USE` | Rule 1 |
+| 409 | `SCHEDULE_CONFLICT` | Rule 2 |
+| 409 | `NOT_DECISION_MAKER` | The item moved to someone else after the page was opened |
+| 422 | `CORRECTION_WINDOW_CLOSED` | Rule 10 |
+| 422 | `INTERVALS_INVALID` | Rule 1 |
+| 422 | `DATE_RANGE_TOO_LONG` | Rule 14 |
 
 ## Integration
 
-- **Provides:** `WorkCalendar`, `OvertimeFeed`, `AttendanceRefresh`.
-- **Uses:** `EmployeeLookup`, `OrganizationLookup`, `ApproverResolver`, `LeaveFeed`, `AppSettings`, `UserAccounts`, `NotificationSender`.
-- **Notifies:** `OVERTIME_SUBMITTED`, `OVERTIME_DECIDED`.
-- **Audits:** schedules, holidays, corrections, overtime decisions.
+- **Provides:** `WorkSchedules`, `AttendanceDays`, a `DecisionSource` and an `AttentionSource`.
+- **Uses:** `EmployeeLookup`, `ReportingLines`, `DecisionRouter`, `ApprovedLeave`, `AppSettings`, `NotificationSender`.
+- **Notifies:** `CORRECTION_SUBMITTED`, `CORRECTION_DECIDED`.
+- **Audits:** patterns, assignments, calendar, exceptions, corrections and decisions.
 
 ## Acceptance tests
 
-- ATT-02: two simultaneous check-ins create one record.
-- ATT-03: schedule 08:00-17:00, in at 08:20 and out at 16:30 gives 20 late and 30 early minutes with no grace.
-- ATT-04: the job distinguishes absence, leave, holiday and day off, and running it twice changes nothing.
-- ATT-05: the original values are still visible after two corrections.
-- ATT-06: an approver cannot approve their own overtime; approving twice returns `INVALID_STATE`.
-- A check-in at 00:30 in Phnom Penh is recorded on the Phnom Penh date, not the UTC date.
+- FR-HRMS-08-01: Monday to Friday, 08:00-12:00 and 13:00-17:00, gives 2,400 minutes; 22:00-06:00 is refused.
+- FR-HRMS-08-04: an exception on a non-working date wins for that employee only.
+- FR-HRMS-09-01: two parallel check-ins with a false time and another employee's ID create one event, for the caller, at server time.
+- FR-HRMS-09-03: with 10 minutes grace, 08:10 is not late and 08:20 is. With morning leave, 13:05 is not late.
+- FR-HRMS-09-05: after approval the day is `COMPLETE`, the original event is unchanged, and only the current supervisor could decide.
+- FR-HRMS-09-06: the raw response and the count for a supervisor hold only current direct reports.

@@ -2,6 +2,8 @@
 
 **Owner:** Long Mengchheang · **SRS:** 3.13 (BEN-01 to BEN-04) · **Package:** `modules/benefit`
 
+> **Extra, kept from the first scope** (HRMS18, later phase). The required modules come first; see [module-ownership.md](../module-ownership.md#4-build-order). Before you start, bring this file in line with the current [roles and record scope](../security.md) and [interfaces](../module-interfaces.md): where it says `:department`, use the reporting line (`:team`). Its links to salary are on hold together with [payroll](payroll.md).
+
 ## Scope
 
 Benefit types, eligibility, effective-dated enrollment, insurance reference details and history. There is no insurer integration. Allowance amounts are entered in `payroll` and linked to an enrollment.
