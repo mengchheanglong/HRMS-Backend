@@ -20,6 +20,7 @@ public class AuthSession extends BaseEntity {
 
     private String previousTokenHash;
 
+    /** Moves with every activity. UserQueries writes it directly. */
     @Column(nullable = false)
     private Instant expiresAt;
 
@@ -29,7 +30,7 @@ public class AuthSession extends BaseEntity {
 
     private String userAgent;
 
-    /** Also the time of the last rotation. */
+    /** Sign-in or last rotation of the refresh token. */
     @Column(nullable = false)
     private Instant lastUsedAt;
 
@@ -52,11 +53,10 @@ public class AuthSession extends BaseEntity {
         return refreshTokenHash.equals(hash);
     }
 
-    public void rotate(String newHash, Instant now, Instant newExpiry) {
+    public void rotate(String newHash, Instant now) {
         previousTokenHash = refreshTokenHash;
         refreshTokenHash = newHash;
         lastUsedAt = now;
-        expiresAt = newExpiry;
     }
 
     public void revoke(Instant now, String reason) {

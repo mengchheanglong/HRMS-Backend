@@ -10,7 +10,7 @@ In which position and unit a person works, and which employment status applies. 
 
 | Table | Columns |
 | --- | --- |
-| `appointments` | `employee_id`, `appointment_type` (`FULL_TIME`, `PART_TIME`, `TEMPORARY`), `department_id` nullable, `position_id`, `start_date`, `end_date` nullable, `probation_end_date` nullable, `state`, `reason`. Partial unique index: one `CURRENT` per employee |
+| `appointments` | `employee_id`, `appointment_type` (`FULL_TIME`, `PART_TIME`, `TEMPORARY`), `department_id` nullable, `position_id`, `start_date`, `end_date` nullable, `probation_end_date` nullable, `state`, `reason`, `promotion_request_id` nullable and unique (extra: [promotion](promotion.md)). Partial unique index: one `CURRENT` per employee |
 | `employment_status_history` | `employee_id`, `from_status` nullable, `to_status`, `effective_date`, `reason`, `employee_revision`. Append-only. Unique by employee and revision |
 
 | Enum | Values |

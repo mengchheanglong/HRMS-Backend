@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kit.hrms.common.exception.AppException;
 import com.kit.hrms.common.exception.CommonErrorCode;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,7 @@ class FileValidatorTest {
     @Test
     @DisplayName("NFR-03 the content decides the type, not the name")
     void checksContent() {
-        assertThat(validator.validate(FileCategory.STAFF_DOCUMENT, "photo.PNG", PNG)).isEqualTo("image/png");
+        assertThat(validator.validate(FileCategory.STAFF_DOCUMENT, "photo.PNG", "image/png", PNG)).isEqualTo("image/png");
         refuse(CommonErrorCode.FILE_TYPE_NOT_ALLOWED, FileCategory.STAFF_DOCUMENT, "cv.pdf", PROGRAM);
         refuse(CommonErrorCode.FILE_TYPE_NOT_ALLOWED, FileCategory.STAFF_DOCUMENT, "photo.pdf", PNG);
         refuse(CommonErrorCode.FILE_TYPE_NOT_ALLOWED, FileCategory.CV, "photo.png", PNG);
@@ -27,10 +28,30 @@ class FileValidatorTest {
     }
 
     @Test
+    @DisplayName("FR-HRMS-05-01 text is accepted only when it really is text")
+    void checksText() {
+        byte[] khmer = "សួស្តី\r\nhello\t1".getBytes(StandardCharsets.UTF_8);
+        assertThat(validator.validate(FileCategory.STAFF_DOCUMENT, "note.txt", "text/plain; charset=utf-8", khmer))
+                .isEqualTo("text/plain");
+        refuse(CommonErrorCode.FILE_TYPE_NOT_ALLOWED, FileCategory.STAFF_DOCUMENT, "note.txt", PROGRAM);
+        refuse(CommonErrorCode.FILE_TYPE_NOT_ALLOWED, FileCategory.STAFF_DOCUMENT, "note.txt", PNG);
+        refuse(CommonErrorCode.FILE_TYPE_NOT_ALLOWED, FileCategory.STAFF_DOCUMENT, "note.txt",
+                "%PDF-1.7 text".getBytes(StandardCharsets.UTF_8));
+        refuse(CommonErrorCode.FILE_TYPE_NOT_ALLOWED, FileCategory.CV, "note.txt", khmer);
+    }
+
+    @Test
+    @DisplayName("FR-HRMS-05-01 the declared type must agree with the content")
+    void checksDeclaredType() {
+        assertThatThrownBy(() -> validator.validate(FileCategory.STAFF_DOCUMENT, "photo.png", "application/pdf", PNG))
+                .isInstanceOf(AppException.class);
+    }
+
+    @Test
     @DisplayName("NFR-03 the size limit is inclusive")
     void checksSize() {
         byte[] content = Arrays.copyOf("%PDF-".getBytes(), 5 * 1024 * 1024);
-        assertThat(validator.validate(FileCategory.CV, "cv.pdf", content)).isEqualTo("application/pdf");
+        assertThat(validator.validate(FileCategory.CV, "cv.pdf", null, content)).isEqualTo("application/pdf");
         refuse(CommonErrorCode.FILE_TOO_LARGE, FileCategory.CV, "cv.pdf", Arrays.copyOf(content, content.length + 1));
     }
 
@@ -41,7 +62,7 @@ class FileValidatorTest {
     }
 
     private void refuse(CommonErrorCode code, FileCategory category, String name, byte[] content) {
-        assertThatThrownBy(() -> validator.validate(category, name, content))
+        assertThatThrownBy(() -> validator.validate(category, name, null, content))
                 .isInstanceOfSatisfying(AppException.class, ex -> assertThat(ex.code()).isEqualTo(code));
     }
 }

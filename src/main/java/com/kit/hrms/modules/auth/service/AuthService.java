@@ -4,7 +4,6 @@ import com.kit.hrms.common.audit.AuditEntry;
 import com.kit.hrms.common.audit.AuditRecorder;
 import com.kit.hrms.common.exception.AppException;
 import com.kit.hrms.common.exception.CommonErrorCode;
-import com.kit.hrms.config.HrmsProperties;
 import com.kit.hrms.modules.auth.entity.AuthSession;
 import com.kit.hrms.modules.auth.entity.UserAccount;
 import com.kit.hrms.modules.auth.entity.UserStatus;
@@ -40,12 +39,12 @@ public class AuthService {
     private final CurrentUser currentUser;
     private final AuditRecorder audit;
     private final Clock clock;
-    private final Duration refreshTtl;
+    private final UserQueries queries;
     private final String unknownUserHash;
 
     public AuthService(UserAccountRepository users, AuthSessionRepository sessions, PasswordEncoder passwordEncoder,
             JwtService jwtService, CurrentUser currentUser, AuditRecorder audit, Clock clock,
-            HrmsProperties properties) {
+            UserQueries queries) {
         this.users = users;
         this.sessions = sessions;
         this.passwordEncoder = passwordEncoder;
@@ -53,7 +52,7 @@ public class AuthService {
         this.currentUser = currentUser;
         this.audit = audit;
         this.clock = clock;
-        this.refreshTtl = properties.session().refreshTtl();
+        this.queries = queries;
         this.unknownUserHash = passwordEncoder.encode(RefreshTokens.create());
     }
 
@@ -76,11 +75,11 @@ public class AuthService {
         user.recordLogin(now);
         String refreshToken = RefreshTokens.create();
         AuthSession session = sessions.save(new AuthSession(user.getId(), RefreshTokens.hash(refreshToken), now,
-                now.plus(refreshTtl), shorten(userAgent)));
+                now.plus(queries.inactivity()), shorten(userAgent)));
         return signedIn(user, session, refreshToken);
     }
 
-    /** A session that is revoked here must stay revoked, so the exception does not roll back. */
+    /** Does not extend the session: only requests that somebody makes do. A session revoked here must stay revoked, so the exception does not roll back. */
     @Transactional(noRollbackFor = AppException.class)
     public SignedIn refresh(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
@@ -96,7 +95,7 @@ public class AuthService {
         }
         if (session.isCurrentToken(hash)) {
             String next = RefreshTokens.create();
-            session.rotate(RefreshTokens.hash(next), now, now.plus(refreshTtl));
+            session.rotate(RefreshTokens.hash(next), now);
             return signedIn(user, session, next);
         }
         if (now.isAfter(session.getLastUsedAt().plus(ROTATION_GRACE))) {
@@ -127,7 +126,7 @@ public class AuthService {
             throw PasswordPolicy.violation("Choose a password that you are not using now.");
         }
         user.changePassword(passwordEncoder.encode(newPassword));
-        audit.record(AuditEntry.of("auth.password-changed", "user", user.getId(), user.getEmployeeId()));
+        audit.record(AuditEntry.technical("auth.password-changed", "user", user.getId(), user.getEmployeeId()));
         sessions.revokeAll(user.getId(), caller.sessionId(), "PASSWORD_CHANGED", clock.instant());
     }
 

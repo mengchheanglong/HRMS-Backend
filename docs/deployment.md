@@ -26,7 +26,6 @@
 | `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | | Flyway owner user |
 | `JWT_SECRET` | | At least 32 random bytes, Base64 |
 | `JWT_ACCESS_TTL` | `PT15M` | Access token lifetime |
-| `REFRESH_TTL` | `P7D` now, `PT30M` after the foundation update | Refresh token lifetime. Sessions end after 30 minutes without activity |
 | `SERVICE_REGISTRY_FILE` | `/run/secrets/service-registry.json` | Hashed credentials of AMS and LMS. Added with `integration`; without it the service API answers 503 and the screens keep working |
 | `APP_PUBLIC_ORIGIN` | `http://localhost:4200` | Allowed origin for cookie endpoints |
 | `STORAGE_ENDPOINT` | `http://localhost:9000` | S3-compatible endpoint |
@@ -37,7 +36,7 @@
 
 `./mvnw spring-boot:run` and Compose use the `dev` profile unless told otherwise. The packaged application has no default profile, so a server without configuration does not start with development secrets.
 
-Business settings such as the contract reminder lead time are stored in the database. See [administration](features/administration.md).
+Business settings, such as the 30 minutes after which an unused session ends, are stored in the database. See [administration](features/administration.md).
 
 ## 3. Docker
 

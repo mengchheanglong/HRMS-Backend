@@ -1,6 +1,7 @@
 package com.kit.hrms.common.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,7 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.kit.hrms.support.IntegrationTest;
 import com.kit.hrms.support.TestAccounts;
 import com.kit.hrms.support.TestAccounts.Account;
-import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,7 @@ class SharedBehaviourIT extends IntegrationTest {
                 .andExpect(jsonPath("$.error.fieldErrors").isEmpty());
         mvc.perform(get("/api/v1/probe/payroll").with(TestAccounts.withToken("not-a-token")))
                 .andExpect(status().isUnauthorized());
-        for (String role : new String[] {"SYSTEM_ADMIN", "HR_ADMIN", "DEPARTMENT_MANAGER", "MANAGEMENT", "EMPLOYEE"}) {
+        for (String role : new String[] {"TECH_OPERATOR", "HR_OFFICER", "SUPERVISOR", "LEADERSHIP_VIEWER", "EMPLOYEE"}) {
             mvc.perform(get("/api/v1/probe/payroll").with(accounts.asRole(role))).andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("ACCESS_DENIED"));
         }
@@ -34,32 +35,39 @@ class SharedBehaviourIT extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("AUTH-04 a manager reaches only current staff of a managed department")
-    void departmentScope() throws Exception {
-        Account manager = accounts.create("DEPARTMENT_MANAGER");
-        UUID managed = accounts.createDepartment(manager.employeeId());
-        UUID other = accounts.createDepartment(null);
-        LocalDate start = LocalDate.of(2026, 1, 5);
-        UUID inside = accounts.createEmployee();
-        accounts.assign(inside, managed, start, null);
+    @DisplayName("XR-HRMS-02 a supervisor reaches current direct reports only, not the unit")
+    void teamScope() throws Exception {
+        Account supervisor = accounts.create("SUPERVISOR");
+        Account other = accounts.create("SUPERVISOR");
+        UUID report = accounts.createEmployee();
+        accounts.reportsTo(report, supervisor.employeeId());
         UUID outside = accounts.createEmployee();
-        accounts.assign(outside, other, start, null);
-        UUID left = accounts.createEmployee();
-        accounts.assign(left, managed, start, LocalDate.of(2027, 1, 14));
 
-        mvc.perform(get("/api/v1/probe/employees/" + inside).with(accounts.as(manager))).andExpect(status().isOk());
-        for (UUID id : new UUID[] {outside, left, UUID.randomUUID()}) {
-            mvc.perform(get("/api/v1/probe/employees/" + id).with(accounts.as(manager)))
+        // The same unit gives no access.
+        UUID unit = accounts.createDepartment();
+        jdbc.sql("update employees set department_id = :unit where id in (:ids)").param("unit", unit)
+                .param("ids", List.of(supervisor.employeeId(), report, outside)).update();
+
+        mvc.perform(get("/api/v1/probe/employees/" + report).with(accounts.as(supervisor))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/probe/visible").with(accounts.as(supervisor)))
+                .andExpect(jsonPath("$.data", contains(report.toString())));
+        for (UUID id : new UUID[] {outside, UUID.randomUUID()}) {
+            mvc.perform(get("/api/v1/probe/employees/" + id).with(accounts.as(supervisor)))
                     .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
         }
-        mvc.perform(get("/api/v1/probe/employees/" + outside).with(accounts.asRole("HR_ADMIN")))
+        mvc.perform(get("/api/v1/probe/employees/" + outside).with(accounts.asRole("HR_OFFICER")))
                 .andExpect(status().isOk());
+
+        accounts.reportsTo(report, other.employeeId());
+        mvc.perform(get("/api/v1/probe/employees/" + report).with(accounts.as(supervisor)))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/probe/employees/" + report).with(accounts.as(other))).andExpect(status().isOk());
     }
 
     @Test
     @DisplayName("ADM-02 a decision is audited without pay amounts, and nobody decides for themselves")
     void selfActionAndAudit() throws Exception {
-        Account hr = accounts.create("HR_ADMIN");
+        Account hr = accounts.create("HR_OFFICER");
         mvc.perform(post("/api/v1/probe/employees/" + hr.employeeId() + "/approve").with(accounts.as(hr)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("SELF_ACTION_FORBIDDEN"));
@@ -68,12 +76,13 @@ class SharedBehaviourIT extends IntegrationTest {
         mvc.perform(post("/api/v1/probe/employees/" + employeeId + "/approve").with(accounts.as(hr)))
                 .andExpect(status().isOk());
         var event = jdbc.sql("""
-                select actor_user_id, actor_name, before::text as before, after::text as after, request_id
+                select actor_user_id, actor_name, category, outcome, changes::text as changes, correlation_id
                 from audit_events where record_id = :id
                 """).param("id", employeeId).query().singleRow();
-        assertThat(event).containsEntry("actor_user_id", hr.userId()).containsEntry("actor_name", hr.username());
-        assertThat(event.get("request_id")).isNotNull();
-        assertThat(event.get("before") + "" + event.get("after")).contains("amount").doesNotContain("100", "200");
+        assertThat(event).containsEntry("actor_user_id", hr.userId()).containsEntry("actor_name", hr.username())
+                .containsEntry("category", "BUSINESS").containsEntry("outcome", "SUCCESS");
+        assertThat(event.get("correlation_id")).isNotNull();
+        assertThat(event.get("changes").toString()).contains("amount").doesNotContain("100", "200", "password");
     }
 
     @Test

@@ -17,6 +17,9 @@ public class UserAccount extends BaseEntity {
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final Duration LOCK_TIME = Duration.ofMinutes(15);
 
+    @Column(nullable = false, updatable = false)
+    private String externalId;
+
     @Column(nullable = false)
     private String username;
 
@@ -45,7 +48,8 @@ public class UserAccount extends BaseEntity {
     protected UserAccount() {
     }
 
-    public UserAccount(String username, String email, String passwordHash, UUID employeeId) {
+    public UserAccount(String externalId, String username, String email, String passwordHash, UUID employeeId) {
+        this.externalId = externalId;
         this.username = username;
         this.email = email;
         this.passwordHash = passwordHash;
@@ -79,6 +83,10 @@ public class UserAccount extends BaseEntity {
 
     public void deactivate() {
         status = UserStatus.DEACTIVATED;
+    }
+
+    public String getExternalId() {
+        return externalId;
     }
 
     public String getUsername() {

@@ -10,6 +10,7 @@ public enum CommonErrorCode implements ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "You do not have access to this action."),
     PASSWORD_CHANGE_REQUIRED(HttpStatus.FORBIDDEN, "Change your temporary password first."),
     NO_EMPLOYEE_PROFILE(HttpStatus.FORBIDDEN, "This account is not linked to an employee."),
+    EMPLOYMENT_NOT_ACTIVE(HttpStatus.FORBIDDEN, "Your employment is not active, so HRMS is closed for this account."),
     SELF_ACTION_FORBIDDEN(HttpStatus.FORBIDDEN, "You cannot do this for your own record."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "The record was not found."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "This method is not supported here."),

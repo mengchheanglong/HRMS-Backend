@@ -1,6 +1,7 @@
 package com.kit.hrms.modules.employee.service;
 
 import com.kit.hrms.common.exception.ResourceNotFoundException;
+import com.kit.hrms.modules.employee.api.EmployeeFilter;
 import com.kit.hrms.modules.employee.api.EmployeeLookup;
 import com.kit.hrms.modules.employee.api.EmployeeRef;
 import java.time.LocalDate;
@@ -17,7 +18,8 @@ import org.springframework.stereotype.Component;
 class JdbcEmployeeLookup implements EmployeeLookup {
 
     private static final String SELECT = """
-            select id, staff_no, full_name, work_email, status, employment_type, hire_date, departure_date
+            select id, staff_no, full_name, work_email, record_state, status, status_effective_date, department_id,
+                position_title, academic_scheduling, revision
             from employees
             """;
 
@@ -33,7 +35,6 @@ class JdbcEmployeeLookup implements EmployeeLookup {
                 .orElseThrow(ResourceNotFoundException::new);
     }
 
-    /** Unknown IDs are left out of the result. */
     @Override
     public Map<UUID, EmployeeRef> getAll(Collection<UUID> employeeIds) {
         if (employeeIds.isEmpty()) {
@@ -44,9 +45,21 @@ class JdbcEmployeeLookup implements EmployeeLookup {
     }
 
     @Override
+    public List<EmployeeRef> findRegistered(EmployeeFilter filter) {
+        return jdbc.sql(SELECT + """
+                where record_state = 'REGISTERED'
+                  and (cast(:departmentId as uuid) is null or department_id = :departmentId)
+                  and (cast(:status as varchar) is null or status = :status)
+                order by staff_no
+                """).param("departmentId", filter.departmentId())
+                .param("status", filter.status() == null ? null : filter.status().name())
+                .query(EmployeeRef.class).list();
+    }
+
+    @Override
     public List<EmployeeRef> findEmployedBetween(LocalDate from, LocalDate to) {
         return jdbc.sql(SELECT + """
-                where hire_date <= :to and (departure_date is null or departure_date >= :from)
+                where record_state = 'REGISTERED' and hire_date <= :to and (departure_date is null or departure_date >= :from)
                 order by staff_no
                 """).param("from", from).param("to", to).query(EmployeeRef.class).list();
     }

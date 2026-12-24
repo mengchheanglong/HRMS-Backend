@@ -22,6 +22,9 @@ class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String PREFIX = "Bearer ";
     private static final Set<String> ALLOWED_WITH_TEMPORARY_PASSWORD = Set.of(
             "/api/v1/auth/me", "/api/v1/auth/change-password");
+    private static final String OWN_ACCOUNT = "/api/v1/auth/me";
+    /** The client asks for it every minute, which must not keep an abandoned session alive (POL-HRMS-23). */
+    private static final String UNREAD_COUNT = "/api/v1/me/notifications/unread-count";
 
     private final JwtService jwtService;
     private final SessionVerifier sessions;
@@ -52,13 +55,18 @@ class JwtAuthenticationFilter extends OncePerRequestFilter {
             errors.write(response, CommonErrorCode.UNAUTHENTICATED);
             return;
         }
-        Optional<AuthenticatedUser> verified = sessions.verify(subject.get().userId(), subject.get().sessionId());
+        Optional<AuthenticatedUser> verified = sessions.verify(subject.get().userId(), subject.get().sessionId(),
+                !request.getRequestURI().equals(UNREAD_COUNT));
         if (verified.isEmpty()) {
             errors.write(response, CommonErrorCode.SESSION_REVOKED);
             return;
         }
         AuthenticatedUser user = verified.get();
         request.setAttribute(RequestIdFilter.USER_ID_ATTRIBUTE, user.userId());
+        if (!user.employmentActive() && !request.getRequestURI().equals(OWN_ACCOUNT)) {
+            errors.write(response, CommonErrorCode.EMPLOYMENT_NOT_ACTIVE);
+            return;
+        }
         if (user.mustChangePassword() && !ALLOWED_WITH_TEMPORARY_PASSWORD.contains(request.getRequestURI())) {
             errors.write(response, CommonErrorCode.PASSWORD_CHANGE_REQUIRED);
             return;

@@ -1,5 +1,7 @@
 package com.kit.hrms.modules.auth.service;
 
+import com.kit.hrms.common.utils.ExternalIdType;
+import com.kit.hrms.common.utils.ExternalIds;
 import com.kit.hrms.config.HrmsProperties;
 import com.kit.hrms.modules.auth.entity.UserAccount;
 import com.kit.hrms.modules.auth.repository.UserAccountRepository;
@@ -23,14 +25,16 @@ class AccountInitializer implements ApplicationRunner {
     private final UserAccountRepository users;
     private final JdbcClient jdbc;
     private final PasswordEncoder passwordEncoder;
+    private final ExternalIds externalIds;
     private final HrmsProperties properties;
     private final boolean demo;
 
     AccountInitializer(UserAccountRepository users, JdbcClient jdbc, PasswordEncoder passwordEncoder,
-            HrmsProperties properties, Environment environment) {
+            ExternalIds externalIds, HrmsProperties properties, Environment environment) {
         this.users = users;
         this.jdbc = jdbc;
         this.passwordEncoder = passwordEncoder;
+        this.externalIds = externalIds;
         this.properties = properties;
         this.demo = environment.acceptsProfiles(Profiles.of("dev | staging"));
     }
@@ -66,9 +70,9 @@ class AccountInitializer implements ApplicationRunner {
             return;
         }
         PasswordPolicy.check(admin.password(), admin.username(), admin.email());
-        UserAccount user = users.saveAndFlush(new UserAccount(admin.username(), admin.email(),
+        UserAccount user = users.saveAndFlush(new UserAccount(externalIds.next(ExternalIdType.USER), admin.username(), admin.email(),
                 passwordEncoder.encode(admin.password()), null));
-        jdbc.sql("insert into user_roles (user_id, role_id) select :userId, id from roles where code = 'SYSTEM_ADMIN'")
+        jdbc.sql("insert into user_roles (user_id, role_id) select :userId, id from roles where code = 'TECH_OPERATOR'")
                 .param("userId", user.getId()).update();
         log.info("Created the first administrator. The password must be changed at first sign-in");
     }

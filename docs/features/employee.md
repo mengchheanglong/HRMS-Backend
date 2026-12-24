@@ -12,7 +12,8 @@ One record per employee, with the shared work fields kept apart from the private
 
 | Table | Columns |
 | --- | --- |
-| `employees` | `external_id` unique (`emp_...`), `staff_no varchar(40)` unique ignoring case, `full_name varchar(160)`, `work_email varchar(254)` nullable, `record_state`, `academic_scheduling bool default false`; published by `employment`: `department_id` nullable, `position_title`, `status` nullable, `status_effective_date`; `revision`, `wire_updated_at` |
+| `employees` | `external_id` unique (`emp_...`), `staff_no varchar(40)` unique ignoring case, `full_name varchar(160)`, `work_email varchar(254)` nullable, `record_state`, `academic_scheduling bool default false`; published by `employment`: `department_id` nullable, `position_id` nullable, `position_title`, `status` nullable, `status_effective_date`; `revision`, `wire_updated_at` |
+| `employees`, local | `khmer_name`, `hire_date`, `departure_date`, `employment_type`, all nullable, for the extras. `gender`, `date_of_birth` and `address` still exist, but nothing may use them |
 | `employee_private_profiles` | `employee_id` unique, `private_contact varchar(500)`, `internal_note varchar(500)` |
 | `employee_field_history` | `employee_id`, `field`, `old_value`, `new_value`, `effective_date`, `reason`, `revision`. Append-only. Restricted fields record that they changed, without values |
 

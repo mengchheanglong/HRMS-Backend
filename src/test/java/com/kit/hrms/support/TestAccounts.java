@@ -1,7 +1,6 @@
 package com.kit.hrms.support;
 
 import com.kit.hrms.modules.auth.service.AuthService;
-import java.time.LocalDate;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.test.context.TestComponent;
@@ -43,16 +42,16 @@ public class TestAccounts {
         };
     }
 
-    /** An employee without an assignment, and an active account with the role and EMPLOYEE. */
+    /** An active employee, and an active account with the role and EMPLOYEE. */
     public Account create(String roleCode) {
         UUID employeeId = createEmployee();
         UUID userId = UUID.randomUUID();
         String username = "user" + sequence.incrementAndGet();
         jdbc.sql("""
-                insert into users (id, username, email, password_hash, employee_id, status, must_change_password,
+                insert into users (id, external_id, username, email, password_hash, employee_id, status, must_change_password,
                     created_at, updated_at, version)
-                values (:id, :username, :email, :hash, :employeeId, 'ACTIVE', false, now(), now(), 0)
-                """).param("id", userId).param("username", username).param("email", username + "@test.example")
+                values (:id, :externalId, :username, :email, :hash, :employeeId, 'ACTIVE', false, now(), now(), 0)
+                """).param("id", userId).param("externalId", "usr_" + username).param("username", username).param("email", username + "@test.example")
                 .param("hash", PASSWORD_HASH).param("employeeId", employeeId).update();
         addRole(userId, "EMPLOYEE");
         if (!roleCode.equals("EMPLOYEE")) {
@@ -66,42 +65,56 @@ public class TestAccounts {
                 .param("userId", userId).param("code", roleCode).update();
     }
 
+    /** Registered and active, without a unit, a position or a supervisor. */
     public UUID createEmployee() {
         UUID id = UUID.randomUUID();
         int number = sequence.incrementAndGet();
         jdbc.sql("""
-                insert into employees (id, staff_no, full_name, phone, hire_date, employment_type, status,
-                    created_at, updated_at, version)
-                values (:id, :staffNo, :name, '012000000', date '2026-01-05', 'FULL_TIME', 'ACTIVE', now(), now(), 0)
-                """).param("id", id).param("staffNo", "TST-" + number).param("name", "Test Person " + number).update();
+                insert into employees (id, external_id, staff_no, full_name, hire_date, record_state, status,
+                    status_effective_date, created_at, updated_at, version)
+                values (:id, :externalId, :staffNo, :name, date '2026-01-05', 'REGISTERED', 'ACTIVE',
+                    date '2026-01-05', now(), now(), 0)
+                """).param("id", id).param("externalId", "emp_test" + number).param("staffNo", "TST-" + number)
+                .param("name", "Test Person " + number).update();
         return id;
     }
 
-    public UUID createDepartment(UUID managerEmployeeId) {
+    public void setStatus(UUID employeeId, String status) {
+        jdbc.sql("update employees set status = :status where id = :id").param("status", status)
+                .param("id", employeeId).update();
+    }
+
+    /** Ends the open line, if there is one, and starts a new one. */
+    public void reportsTo(UUID employeeId, UUID supervisorEmployeeId) {
+        jdbc.sql("update reporting_lines set ended_on = date '2026-12-23' where employee_id = :id and ended_on is null")
+                .param("id", employeeId).update();
+        jdbc.sql("""
+                insert into reporting_lines (id, employee_id, supervisor_employee_id, started_on,
+                    created_at, updated_at, version)
+                values (:id, :employeeId, :supervisorId, date '2026-01-05', now(), now(), 0)
+                """).param("id", UUID.randomUUID()).param("employeeId", employeeId)
+                .param("supervisorId", supervisorEmployeeId).update();
+    }
+
+    public UUID createDepartment() {
         UUID id = UUID.randomUUID();
         int number = sequence.incrementAndGet();
         jdbc.sql("""
-                insert into departments (id, code, name, manager_employee_id, created_at, updated_at, version)
-                values (:id, :code, :name, :manager, now(), now(), 0)
-                """).param("id", id).param("code", "T" + number).param("name", "Test Department " + number)
-                .param("manager", managerEmployeeId).update();
+                insert into departments (id, external_id, code, name, created_at, updated_at, version)
+                values (:id, :externalId, :code, :name, now(), now(), 0)
+                """).param("id", id).param("externalId", "org_test" + number).param("code", "T" + number)
+                .param("name", "Test Unit " + number).update();
         return id;
     }
 
-    public void assign(UUID employeeId, UUID departmentId, LocalDate from, LocalDate to) {
-        UUID positionId = UUID.randomUUID();
+    public UUID createPosition() {
+        UUID id = UUID.randomUUID();
+        int number = sequence.incrementAndGet();
         jdbc.sql("""
-                insert into positions (id, department_id, title, created_at, updated_at, version)
-                values (:id, :departmentId, :title, now(), now(), 0)
-                """).param("id", positionId).param("departmentId", departmentId)
-                .param("title", "Position " + sequence.incrementAndGet()).update();
-        jdbc.sql("""
-                insert into employee_assignments (id, employee_id, department_id, position_id, effective_from,
-                    effective_to, created_at, updated_at, version)
-                values (:id, :employeeId, :departmentId, :positionId, :from, :to, now(), now(), 0)
-                """).param("id", UUID.randomUUID()).param("employeeId", employeeId)
-                .param("departmentId", departmentId).param("positionId", positionId).param("from", from)
-                .param("to", to).update();
+                insert into positions (id, code, title, created_at, updated_at, version)
+                values (:id, :code, :title, now(), now(), 0)
+                """).param("id", id).param("code", "P" + number).param("title", "Position " + number).update();
+        return id;
     }
 
     public record Account(UUID userId, UUID employeeId, String username) {

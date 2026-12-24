@@ -6,7 +6,7 @@ The web client is in [HRMS-Frontend](https://github.com/mengchheanglong/HRMS-Fro
 
 The 13 required modules follow the detailed HRMS specification of December 2026. Features from the first scope, such as announcements, overtime, recruitment and training, are kept as extras. See [requirements](docs/requirements.md).
 
-> **Status: foundation.** Sign-in, permissions, the shared parts and the core tables work. Every module has its `api` interfaces; the feature endpoints are still to be built by their owners. The code still has the first scope's roles and tables; the [foundation update](docs/module-ownership.md#3-foundation-update) comes next.
+> **Status: foundation.** Sign-in, permissions, the shared parts and the core tables work. Roles, permissions and tables follow the detailed specification. Every module has its `api` interfaces; the feature endpoints are still to be built by their owners.
 
 ## Stack
 
@@ -59,7 +59,19 @@ docker compose up -d postgres minio
 
 On Windows PowerShell use `Copy-Item .env.example .env` and `.\mvnw.cmd spring-boot:run`.
 
-Demo accounts: `admin`, `hr`, `manager`, `payroll`, `employee`, `management` and `finance`, one per role. Their password is `DEMO_PASSWORD` in `.env`. They exist only in the `dev` and `staging` profiles.
+Demo accounts exist only in the `dev` and `staging` profiles. Their password is `DEMO_PASSWORD` in `.env`.
+
+| Account | Roles besides `EMPLOYEE` |
+| --- | --- |
+| `employee` | None; reports to `manager` |
+| `manager` | `SUPERVISOR` |
+| `hr` | `HR_OFFICER` with all three add-on roles |
+| `officer` | `HR_OFFICER` without an add-on role |
+| `management` | `LEADERSHIP_VIEWER` |
+| `admin` | `TECH_OPERATOR` |
+| `payroll`, `finance` | `PAYROLL_OFFICER`, `PAYROLL_REPORT_VIEWER` (extras, on hold) |
+
+After an update, an old local database keeps its accounts and changes to the new roles by itself.
 
 If port 5432 is already in use, set `DB_PORT` in `.env`.
 

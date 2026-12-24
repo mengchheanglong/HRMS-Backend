@@ -1,0 +1,15 @@
+package com.kit.hrms.common.workflow;
+
+public enum AttentionKind {
+    NO_SCHEDULE,
+    LEAVE_TO_REVIEW,
+    NO_SUPERVISOR,
+    SUPERVISOR_NOT_ELIGIBLE,
+    PENDING_LEAVE,
+    PENDING_CANCELLATION,
+    PENDING_CORRECTION,
+    OPEN_HR_REQUEST,
+    PROBATION_END,
+    APPOINTMENT_END,
+    CONTRACT_EXPIRY
+}

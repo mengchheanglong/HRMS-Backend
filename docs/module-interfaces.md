@@ -2,8 +2,6 @@
 
 A module may use another module only through the types listed here. They live in `com.kit.hrms.modules.<module>.api`.
 
-> The interfaces on `main` still follow the earlier scope. The foundation update in [module-ownership.md](module-ownership.md#3-foundation-update) adds this list; section 4 covers the extras.
-
 Rules:
 
 - Interfaces return immutable `record` refs, never entities or DTOs.
@@ -21,6 +19,8 @@ Rules:
 public interface UserAccounts {
     Optional<UserRef> findByEmployeeId(UUID employeeId);
     boolean hasRole(UUID employeeId, String roleCode);        // false for a deactivated account
+    Set<UUID> findActiveUserIdsWithPermission(String permission);            // extras: notices to HR or payroll
+    void deactivateByEmployeeId(UUID employeeId, String reasonCategory);     // extra: offboarding
 }
 public record UserRef(UUID id, String externalId, String username, UUID employeeId, boolean active) {}
 ```
@@ -32,6 +32,7 @@ public interface EmployeeLookup {
     EmployeeRef get(UUID employeeId);
     Map<UUID, EmployeeRef> getAll(Collection<UUID> employeeIds);
     List<EmployeeRef> findRegistered(EmployeeFilter filter);  // unit, status
+    List<EmployeeRef> findEmployedBetween(LocalDate from, LocalDate to);     // extras
 }
 public record EmployeeRef(UUID id, String staffNo, String fullName, String workEmail,
         RecordState recordState, EmployeeStatus status, LocalDate statusEffectiveDate,
@@ -70,9 +71,7 @@ public interface DecisionRouter {
     DecisionRoute route(UUID employeeId, boolean confidential);
     DecisionRoute requireDecisionMaker(UUID employeeId, boolean confidential, String takeoverReason);
 }
-public record DecisionRoute(RouteTarget target, UUID supervisorEmployeeId, RouteReason reason) {}
-public enum RouteTarget { SUPERVISOR, HR }
-public enum RouteReason { REPORTING_LINE, NO_ELIGIBLE_SUPERVISOR, CONFIDENTIAL, TAKEOVER }
+public record DecisionRoute(RouteTarget target, UUID supervisorEmployeeId, RouteReason reason) {}   // enums: section 2
 
 public interface UnitProjectionSource { List<PublishedUnit> capture(); }           // fails on a cycle or missing parent
 ```
@@ -174,12 +173,18 @@ These live in `common/workflow`. Spring injects all implementations as a list, s
 
 ```java
 public interface DecisionSource {
-    List<PendingDecisionRef> pendingFor(UUID supervisorEmployeeIdOrNull, boolean hr, boolean confidentialAllowed);
-}
+    List<PendingDecisionRef> pendingFor(UUID supervisorEmployeeId, boolean hr, boolean confidentialAllowed);
+}                                                             // the supervisor may be null
+public record PendingDecisionRef(DecisionType type, UUID id, UUID employeeId, LocalDate from, LocalDate to,
+        Instant submittedAt, RouteTarget routedTo, RouteReason routeReason) {}
+public enum DecisionType { LEAVE, LEAVE_CANCELLATION, ATTENDANCE_CORRECTION }
+public enum RouteTarget { SUPERVISOR, HR }
+public enum RouteReason { REPORTING_LINE, NO_ELIGIBLE_SUPERVISOR, CONFIDENTIAL, TAKEOVER }
 
 public interface AttentionSource {
-    List<AttentionItemRef> items(AttentionQuery query);       // employee filter and the caller's permissions
+    List<AttentionItemRef> items(AttentionQuery query);
 }
+public record AttentionQuery(UUID employeeId, Set<String> permissions) {}    // no employee means everyone
 public record AttentionItemRef(AttentionKind kind, UUID employeeId, LocalDate date, String linkPath) {}
 ```
 
@@ -196,18 +201,19 @@ A source returns nothing for what the caller may not see. The contract source, f
 public interface AuditRecorder { void record(AuditEntry entry); }
 public record AuditEntry(AuditCategory category, String action, String recordType, UUID recordId,
         Long recordRevision, UUID subjectEmployeeId, AuditOutcome outcome,
-        List<FieldChange> changes, String reasonCategory) {}
+        List<FieldChange> changes, String reasonCategory) {}  // AuditEntry.business(...) and technical(...) shorten it
+public record FieldChange(String field, Object before, Object after) {}      // nameOnly(field) for restricted fields
 
 public interface FileStorage {
-    StoredFile store(MultipartFile file);                     // validates, then stores under a random key
+    StoredFile store(FileCategory category, MultipartFile file);     // validates, then stores under a random key
     InputStream open(String storageKey);
     void delete(String storageKey);
 }
 
-public interface ExternalIds { String next(ExternalIdType type); }   // emp_, org_, avl_, lve_, hrr_, usr_
+public class ExternalIds { String next(ExternalIdType type); }       // emp_, org_, avl_, lve_, hrr_, usr_
 ```
 
-Only `document` uses `FileStorage`. If the database transaction rolls back, the stored file is deleted.
+Among the required modules only `document` uses `FileStorage`; the extras use it for CVs and certificates. If the database transaction rolls back, the stored file is deleted.
 
 Audit action names are `<module>.<verb>`, for example `leave.approved`. Restricted and contract fields appear as names without values.
 
@@ -277,6 +283,8 @@ Used by: `recruitment`.
 | `ANNOUNCEMENT` | notification | Selected staff | `announcement:<id>` |
 
 ### Replaced by the required modules
+
+The interfaces of the first scope that an extra still names stay in the code, marked `@Deprecated`, until that extra is built or changed. `assignmentOn` and `departmentIdsManagedBy` are gone, because their tables are. Do not use any of them in a required module.
 
 | Before | Now |
 | --- | --- |
