@@ -1,82 +1,81 @@
-# organization: departments, positions and assignments
+# organization: units, positions and reporting lines (HRMS02)
 
-**Owner:** Khemrak Pasey · **SRS:** 3.3 (ORG-01 to ORG-04) · **Package:** `modules/organization`
+**Owner:** Khemrak Pasey · **Requirements:** FR-HRMS-02-01 to 02-05, IR-HRMS-04 · **Package:** `modules/organization`
 
 ## Scope
 
-Departments, positions with job descriptions, department managers, effective-dated employee assignments and the organization tree. It also decides who approves an employee's requests.
+The unit tree, the position list and the direct reporting lines. The reporting line, not the unit, decides whom a supervisor sees and who decides a request. The code and the API say `department`; the screens say "Unit".
 
 ## Data
 
 | Table | Columns |
 | --- | --- |
-| `departments` | `code varchar(20)` unique, `name`, `description`, `parent_id` nullable, `manager_employee_id` nullable, `archived_at` |
-| `positions` | `department_id`, `title`, `job_description text`, `archived_at`; title unique within a department |
-| `employee_assignments` | `employee_id`, `department_id`, `position_id`, `approver_employee_id` nullable, `effective_from`, `effective_to`, `reason`, `promotion_request_id` nullable unique. Date ranges cannot overlap for one employee |
+| `departments` | `external_id` unique (`org_...`), `code varchar(40)` unique ignoring case, `name varchar(160)`, `parent_id` nullable, `status` (`ACTIVE`, `INACTIVE`), `revision`, `wire_updated_at` |
+| `positions` | `code varchar(40)` unique ignoring case, `title varchar(160)`, `status` (`ACTIVE`, `INACTIVE`). A position does not belong to a unit |
+| `reporting_lines` | `employee_id`, `supervisor_employee_id`, `started_on`, `ended_on` nullable, `reason`. Partial unique index: one open line per employee |
 
 ## API
 
 | Method | Path | Access | Purpose | Req |
 | --- | --- | --- | --- | --- |
-| `GET` | `/departments` | Signed in | List, not paged. Filters: `q`, `archived` (default false) | ORG-01 |
-| `POST` | `/departments` | `organization:write` | Create | ORG-01 |
-| `GET` | `/departments/{id}` | Signed in | Detail with manager and active staff count | ORG-01 |
-| `PUT` | `/departments/{id}` | `organization:write` | Update, including manager and parent | ORG-01 |
-| `POST` | `/departments/{id}/archive` | `organization:write` | Archive | ORG-01, ORG-04 |
-| `POST` | `/departments/{id}/restore` | `organization:write` | Undo archive | ORG-01 |
-| `GET` | `/positions` | Signed in | List, not paged. Filters: `departmentId`, `q`, `archived` | ORG-01 |
-| `POST` | `/positions` | `organization:write` | Create | ORG-01 |
-| `GET` | `/positions/{id}` | Signed in | Detail with job description | ORG-01 |
-| `PUT` | `/positions/{id}` | `organization:write` | Update | ORG-01 |
-| `POST` | `/positions/{id}/archive` | `organization:write` | Archive | ORG-01, ORG-04 |
-| `POST` | `/positions/{id}/restore` | `organization:write` | Undo archive | ORG-01 |
-| `GET` | `/employee-assignments` | `employee:read:all` or `:department` | History of one employee, newest first. `employeeId`* | ORG-02 |
-| `POST` | `/employee-assignments` | `organization:write` | Reassign directly, for corrections and reorganizations | ORG-02 |
-| `GET` | `/organization-tree` | Signed in | Department tree with managers; `includePositions` | ORG-03 |
+| `GET` | `/departments` | Signed in | Units for lists and pickers. Filters: `status`, `q`. Not paged | 02-01 |
+| `GET` | `/organization-tree` | `organization:write` | The tree with employee counts | 02-01 |
+| `POST` | `/departments` | `organization:write` | Create a unit | 02-01 |
+| `PUT` | `/departments/{id}` | `organization:write` | Rename, recode or move | 02-01, 02-02 |
+| `GET` | `/departments/{id}/usage` | `organization:write` | What blocks deactivation: active child units, current appointments | 02-02 |
+| `POST` | `/departments/{id}/deactivate` | `organization:write` | Deactivate an unused unit | 02-02 |
+| `POST` | `/departments/{id}/activate` | `organization:write` | Activate again | 02-01 |
+| `GET` | `/positions` | Signed in | Positions. Filters: `status`, `q`. Not paged | 02-03 |
+| `POST` | `/positions` | `organization:write` | Create a position | 02-03 |
+| `PUT` | `/positions/{id}` | `organization:write` | Change code or title | 02-03 |
+| `POST` | `/positions/{id}/deactivate` | `organization:write` | Deactivate an unused position | 02-03 |
+| `POST` | `/positions/{id}/activate` | `organization:write` | Activate again | 02-03 |
+| `GET` | `/reporting-lines` | `organization:write` | Current lines. Filters: `employeeId`, `supervisorEmployeeId`, `includeEnded` | 02-04 |
+| `POST` | `/reporting-lines` | `organization:write` | Assign or replace the supervisor | 02-04, 02-05 |
+| `POST` | `/reporting-lines/{id}/end` | `organization:write` | End a line without a successor | 02-04, 02-05 |
 
 ## Requests and responses
 
-**`DepartmentRequest`**: `code`* (2-20, uppercase letters, digits, `-`), `name`* (up to 160), `description`, `parentId`, `managerEmployeeId`; `version`* on update
+**`DepartmentRequest`**: `code`* (1-40), `name`* (1-160), `parentId`; `version`* on update · **`DepartmentResponse`**: `id`, `externalId`, `code`, `name`, `parentId`, `status`, `revision`, `version`
 
-**`DepartmentResponse`**: request fields plus `id`, `manager` (`Ref`), `parent` (`Ref`), `activeStaffCount`, `archived`, `version`
+**`PositionRequest`**: `code`*, `title`*; `version`* on update · **`PositionResponse`**: `id`, `code`, `title`, `status`, `version`
 
-**`PositionRequest`**: `departmentId`*, `title`* (up to 160), `jobDescription`; `version`* on update. The department cannot change after creation.
+**`ReportingLineRequest`**: `employeeId`*, `supervisorEmployeeId`*, `startedOn`* (not in the future), `reason`* · **`EndReportingLineRequest`**: `endedOn`*, `reason`*
 
-**`AssignmentRequest`**: `employeeId`*, `departmentId`*, `positionId`*, `approverEmployeeId`, `effectiveFrom`*, `reason`*
-
-**`AssignmentResponse`**: `id`, `employee`, `department`, `position`, `approver`, `effectiveFrom`, `effectiveTo`, `reason`, `promotionRequestId`
-
-**`DepartmentNode`**: `id`, `code`, `name`, `manager`, `staffCount`, `positions[]`, `children[]`
+**`ReportingLineResponse`**: `id`, `employee`, `supervisor` (`EmployeeSummary`), `supervisorEligible`, `startedOn`, `endedOn`, `reason`, `movedItems` (number of pending items that changed hands; only in the answer to a change)
 
 ## Rules
 
-1. A new assignment closes the current one the day before it starts. Past assignments are never edited.
-2. `effectiveFrom` must be after the current assignment's start and cannot be before the hire date.
-3. A department cannot be its own ancestor.
-4. Archiving is blocked while a department has active assignments, active positions or active child departments, or a position has active assignments. The error returns the counts.
-5. A department manager must be an active employee. Setting one does not grant the `DEPARTMENT_MANAGER` role; an administrator does that. The response includes `managerHasRole` so the screen can warn HR.
-6. Use a promotion request for promotions and transfers. The direct endpoint is for setup and corrections, and it is audited.
-7. The approver rule is in [module-interfaces.md](../module-interfaces.md#organization).
+1. A change of a unit's code, name, parent or status raises the revision of that unit only.
+2. The parent must exist, be active, and be neither the unit itself nor one of its descendants. Moves lock the tree and check again before saving, so two moves at once cannot build a cycle.
+3. A unit is in use when it has an active child unit, or a current appointment of an `ACTIVE` or `INACTIVE` employee. A `SEPARATED` employee does not block it.
+4. A code stays taken when its unit or position is inactive. Nothing is deleted.
+5. A new position title raises the revision of every employee whose published title changes, in one transaction, through `EmployeePublication`.
+6. A position grants no role and no permission.
+7. Both people on a line are registered, and the supervisor is `ACTIVE`. Nobody supervises themselves, directly or through a chain.
+8. A replacement ends the old line and starts the new one in one transaction.
+9. A line does not create the `SUPERVISOR` role. A supervisor without the role is listed for HR attention, and the items go to HR.
+10. Pending items are never copied to a person. The decision maker is derived from the current line when a list is read and again when a decision is saved, so a new line moves the items at once. See [security.md](../security.md#6-who-decides).
 
 ## Errors
 
 | Status | Code | When |
 | --- | --- | --- |
-| 409 | `HAS_ACTIVE_ASSIGNMENTS` | Archive is blocked by staff |
-| 409 | `HAS_ACTIVE_CHILDREN` | Archive is blocked by positions or child departments |
-| 409 | `ASSIGNMENT_OVERLAP` | Dates clash with an existing assignment |
-| 422 | `DEPARTMENT_CYCLE` | Rule 3 |
-| 422 | `POSITION_NOT_IN_DEPARTMENT` | |
+| 409 | `DUPLICATE` | The code exists |
+| 409 | `UNIT_IN_USE`, `POSITION_IN_USE` | Rule 3; the answer lists what blocks |
+| 422 | `HIERARCHY_CYCLE`, `REPORTING_CYCLE` | Rules 2 and 7 |
+| 422 | `SUPERVISOR_NOT_ELIGIBLE` | The supervisor is not `ACTIVE` |
 
 ## Integration
 
-- **Provides:** `OrganizationLookup`, `ApproverResolver`, `AssignmentCommands`, `DepartmentScopeProvider`.
-- **Uses:** `EmployeeLookup`, `LeaveFeed` (approver on leave).
-- **Audits:** department and position changes, manager changes, every assignment.
+- **Provides:** `OrganizationLookup`, `ReportingLines`, `DecisionRouter`, `UnitProjectionSource`, and an `AttentionSource`.
+- **Uses:** `EmployeeLookup`, `EmployeePublication`, `EmploymentLookup`, `UserAccounts`.
+- **Audits:** units, positions and reporting lines.
 
 ## Acceptance tests
 
-- ORG-02: a new assignment closes the old one with no gap or overlap; two at once leave exactly one.
-- ORG-03: the tree shows three levels, and an archived department is hidden.
-- ORG-04: archiving with one active employee fails; after reassignment it succeeds.
-- The approver falls back to the department manager, then to HR.
+- FR-HRMS-02-01: renaming the child unit gives it revision 2 and leaves the parent at 1.
+- FR-HRMS-02-02: two parallel moves that would form a cycle: only one is saved.
+- FR-HRMS-02-03: a changed title appears in the directory with a higher revision; a position called "HR Officer" gives no access.
+- FR-HRMS-02-04: a replacement leaves one open line and keeps the old one.
+- FR-HRMS-02-05: when the supervisor becomes `INACTIVE`, the pending request is refused to them and appears in the HR queue.

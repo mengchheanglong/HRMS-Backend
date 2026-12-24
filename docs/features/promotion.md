@@ -2,6 +2,8 @@
 
 **Owner:** Khemrak Pasey · **SRS:** 3.12 (PROM-01 to PROM-04) · **Package:** `modules/promotion`
 
+> **Extra, kept from the first scope** (not named in the specification; a plain change of position is an [appointment](employment.md)). The required modules come first; see [module-ownership.md](../module-ownership.md#4-build-order). Before you start, bring this file in line with the current [roles and record scope](../security.md) and [interfaces](../module-interfaces.md): where it says `:department`, use the reporting line (`:team`). Its links to salary are on hold together with [payroll](payroll.md).
+
 ## Scope
 
 Request, decision, application on the effective date and history. Salary changes are recorded by payroll, never here.

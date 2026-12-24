@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `dev` | Local machine; PostgreSQL and MinIO in Docker | Fictional seed |
 | `test` | CI and Testcontainers | Created by tests |
+| `conformance` | Contract tests with the AMS and LMS test callers | Fixture BASE; clock and fault controls on. Never on a public server |
 | `staging` | Shared demo on the VPS | Fictional seed |
 | `prod` | Hosted release | No demo seed. Real data only after KIT approves it |
 
@@ -25,7 +26,8 @@
 | `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | | Flyway owner user |
 | `JWT_SECRET` | | At least 32 random bytes, Base64 |
 | `JWT_ACCESS_TTL` | `PT15M` | Access token lifetime |
-| `REFRESH_TTL` | `P7D` | Refresh token lifetime |
+| `REFRESH_TTL` | `P7D` now, `PT30M` after the foundation update | Refresh token lifetime. Sessions end after 30 minutes without activity |
+| `SERVICE_REGISTRY_FILE` | `/run/secrets/service-registry.json` | Hashed credentials of AMS and LMS. Added with `integration`; without it the service API answers 503 and the screens keep working |
 | `APP_PUBLIC_ORIGIN` | `http://localhost:4200` | Allowed origin for cookie endpoints |
 | `STORAGE_ENDPOINT` | `http://localhost:9000` | S3-compatible endpoint |
 | `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | | Storage credentials |
@@ -58,7 +60,7 @@ Deploy the backend before the frontend when both change. Secrets live in GitHub 
 
 **Rollback:** redeploy the previous image tag. Migrations only move forward, so each one must work with the previous application version. If it cannot, restore the backup taken before deployment.
 
-## 5. Backup and restore (NFR-09)
+## 5. Backup and restore (NFR-10)
 
 Back up the database and the files together; one without the other is incomplete.
 
@@ -67,7 +69,7 @@ Back up the database and the files together; one without the other is incomplete
 3. Encrypt backups, copy them off the server, and keep 7 daily and 4 weekly copies.
 4. Take an extra backup before every production deployment.
 
-To restore: start empty `postgres` and `minio` containers, run `pg_restore`, mirror the files back, start the API, sign in, then open an employee and download a document. Do this at least once with sample data before week 12 and record the result.
+To restore: start empty `postgres` and `minio` containers, run `pg_restore`, mirror the files back, start the API, sign in, then compare the record counts, one leave balance, one file checksum and one published list, and download a document. A restore from an older backup can lower published revisions: compare them with the access log before opening the service API again. Do this at least once with sample data before week 12 and record the result.
 
 ## 6. Release checklist
 

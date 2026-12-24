@@ -1,71 +1,63 @@
-# notification: notifications, reminders and announcements
+# notification: notices (HRMS23)
 
-**Owner:** Vy Seoul · **SRS:** 3.15 (NOT-01 to NOT-04) · **Package:** `modules/notification`
+**Owner:** Vy Seoul · **Requirements:** FR-HRMS-23-01 to 23-03 · **Package:** `modules/notification`
 
 ## Scope
 
-Stores and serves in-app notifications, and publishes HR announcements. Other modules decide when to notify; this module guarantees delivery once. Email, Telegram and push are optional later work.
+In-app notices with neutral text, and the HR reminder list. Email, push and scheduled reminders are optional later work. Announcements are an extra: [announcements](notification-announcements.md).
 
 ## Data
 
 | Table | Columns |
 | --- | --- |
 | `notifications` | `event_key varchar(200)`, `user_id`, `type`, `title varchar(160)`, `body varchar(500)`, `link_path varchar(200)`, `read_at`. Unique by event key and user |
-| `announcements` | `title`, `body text`, `audience`, `department_ids uuid[]`, `employee_ids uuid[]`, `status`, `published_at`, `expires_on` nullable |
-
-| Enum | Values |
-| --- | --- |
-| `NotificationType` | See [module-interfaces.md](../module-interfaces.md#2-notification-types) |
-| `AnnouncementAudience` | `ALL`, `DEPARTMENTS`, `EMPLOYEES` |
-| `AnnouncementStatus` | `DRAFT`, `PUBLISHED`, `WITHDRAWN` |
 
 ## API
 
 | Method | Path | Access | Purpose | Req |
 | --- | --- | --- | --- | --- |
-| `GET` | `/me/notifications` | Signed in | Own notifications, newest first. Filters: `unread`, `type` | NOT-03 |
-| `GET` | `/me/notifications/unread-count` | Signed in | `{ "count": 3 }` | NOT-03 |
-| `POST` | `/me/notifications/{id}/read` | Signed in | Mark one read; `204` | NOT-03 |
-| `POST` | `/me/notifications/read-all` | Signed in | Mark all read; `204` | NOT-03 |
-| `GET` | `/me/announcements` | Signed in | Current announcements for me | NOT-04 |
-| `GET` | `/announcements` | `announcement:manage` | List. Filters: `status`, `q`. Sort: `publishedAt` | NOT-04 |
-| `POST` | `/announcements` | `announcement:manage` | Create a draft | NOT-04 |
-| `GET` | `/announcements/{id}` | `announcement:manage` | Detail with recipient and read counts | NOT-04 |
-| `PUT` | `/announcements/{id}` | `announcement:manage` | Edit a draft | NOT-04 |
-| `POST` | `/announcements/{id}/publish` | `announcement:manage` | Publish and notify | NOT-04 |
-| `POST` | `/announcements/{id}/withdraw` | `announcement:manage` | Hide a published one | NOT-04 |
+| `GET` | `/me/notifications` | Signed in | Own notices, newest first. Filters: `unread`, `type` | 23-02 |
+| `GET` | `/me/notifications/unread-count` | Signed in | `{ "count": 3 }`. Does not extend the session | 23-02 |
+| `POST` | `/me/notifications/{id}/read` | Signed in | Mark one read; `204` | 23-02 |
+| `POST` | `/me/notifications/read-all` | Signed in | Mark all read; `204` | 23-02 |
+| `GET` | `/reminders` | `reminder:read` | Contract, probation and appointment dates, calculated now, not paged. Filter: `kind` | 23-03 |
 
 ## Requests and responses
 
 **`NotificationResponse`**: `id`, `type`, `title`, `body`, `linkPath`, `read`, `createdAt`
 
-**`AnnouncementRequest`**: `title`* (up to 160), `body`* (up to 5000, plain text), `audience`*, `departmentIds[]`, `employeeIds[]`, `expiresOn`; `version`* on update
+**`ReminderResponse`**: `kind` (`CONTRACT_EXPIRY`, `PROBATION_END`, `APPOINTMENT_END`), `employee`, `date`, `daysLeft`, `linkPath`
 
-**`AnnouncementResponse`**: request fields plus `id`, `status`, `publishedAt`, `recipientCount`, `readCount`, `version`
+| Type | Sent by | Recipient | Event key |
+| --- | --- | --- | --- |
+| `LEAVE_SUBMITTED` | leave | Supervisor who decides | `leave.submitted:<id>` |
+| `LEAVE_DECIDED` | leave | Requester | `leave.decided:<id>` |
+| `LEAVE_CANCELLATION_SUBMITTED` | leave | Supervisor who decides | `leave.cancellation.submitted:<id>` |
+| `LEAVE_CANCELLATION_DECIDED` | leave | Requester | `leave.cancellation.decided:<id>` |
+| `CORRECTION_SUBMITTED` | attendance | Supervisor who decides | `correction.submitted:<id>` |
+| `CORRECTION_DECIDED` | attendance | Requester | `correction.decided:<id>` |
+| `HR_REQUEST_IN_REVIEW` | selfservice | Requester | `hrrequest.review:<id>` |
+| `HR_REQUEST_DECIDED` | selfservice | Requester | `hrrequest.decided:<id>` |
 
 ## Rules
 
-1. Notifications are inserted after the business transaction commits, in a new transaction, with `ON CONFLICT DO NOTHING`. A failure is logged and does not undo the business change.
-2. Recipients without an active account are skipped.
-3. `linkPath` is a path inside the frontend, starting with `/`. The page it opens checks access again.
-4. Text never includes salary, scores, leave type or reason, or file contents.
-5. Reading is idempotent. Another user's notification returns `404`.
-6. `DEPARTMENTS` needs at least one department and `EMPLOYEES` at least one employee. Recipients are fixed at publication.
-7. The client asks for the unread count every 60 seconds while the page is visible. There is no WebSocket in this release.
-
-## Errors
-
-Only the common codes: `INVALID_STATE`, `STALE_VERSION`, `VALIDATION_FAILED` and `NOT_FOUND`.
+1. A notice names the kind of item and that something happened: "Your leave request was decided". It never has a leave type, reason, balance, file name or another person's name.
+2. HR officers see open items in their queue and get no personal notice.
+3. Notices are saved after the business transaction commits, in a new transaction, once per event key and user. A failure is logged and changes nothing else.
+4. A notice gives no right to the record. The page behind `linkPath` checks access again.
+5. Another person's notice returns `404`.
+6. Reminders come from every `AttentionSource` with a date. Contract reminders need `contract:manage`; without it nothing about them is returned.
+7. A reminder disappears when the matter is resolved, not when it is read, and never changes a record.
+8. The client asks for the unread count every 60 seconds while the page is visible.
 
 ## Integration
 
 - **Provides:** `NotificationSender`.
-- **Uses:** `UserAccounts`, `OrganizationLookup`, `EmployeeLookup`.
-- **Audits:** publish and withdraw.
+- **Uses:** `UserAccounts`, `AttentionSource`.
 
 ## Acceptance tests
 
-- NOT-01: a rolled-back leave request creates no notification.
-- NOT-02: the payslip notice contains no digits from the salary.
-- NOT-03: sending the same event key twice, at the same time, delivers one notification.
-- NOT-04: a department announcement reaches only its active staff.
+- FR-HRMS-23-01: the stored text and the log of a rejected confidential request hold neither type nor reason.
+- FR-HRMS-23-01: when saving the notice fails, the approval, debit and window still exist.
+- FR-HRMS-23-02: after the reporting line moved, the link of an old notice is refused.
+- FR-HRMS-23-03: an officer without `contract:manage` receives only the probation reminder.

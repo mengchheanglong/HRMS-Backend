@@ -2,13 +2,14 @@
 
 ## 1. Overview
 
-HRMS is a modular monolith: one Spring Boot application, one PostgreSQL database and one deployment, divided into 17 modules with enforced boundaries. It has its own login, permissions and database, and depends on no AMS, LMS, Finance or identity service.
+HRMS is a modular monolith: one Spring Boot application, one PostgreSQL database and one deployment, divided into modules with enforced boundaries: 13 required ones and 7 extras. It has its own login, permissions and database. It publishes four read-only lists to AMS and LMS, and needs neither of them to work.
 
 ```mermaid
 flowchart LR
   U[Browser] -->|HTTPS| N[Nginx<br/>HRMS-Frontend container]
   N -->|static files| SPA[Angular app]
   N -->|/api/*| API[Spring Boot API<br/>HRMS-Backend container]
+  X[AMS and LMS] -->|HTTPS, service credential<br/>/api/v1/hrms/*| N
   API --> DB[(PostgreSQL)]
   API --> S3[(MinIO<br/>private files)]
 ```
@@ -22,7 +23,8 @@ The browser sees one origin. Nginx serves the Angular build and proxies `/api` t
 | Frontend | Angular standalone components, feature folders |
 | API | REST, JSON, `/api/v1` |
 | Authentication | JWT access token and rotating refresh token |
-| Authorization | RBAC and resource-level access control |
+| Authorization | Fixed roles, plus record-level checks on every request |
+| Integration | Four `GET` operations for AMS and LMS, contract version 1.0.0. No queue, event or outbound call |
 | Repositories | HRMS-Frontend and HRMS-Backend, independent CI/CD |
 | Database | One PostgreSQL database |
 
@@ -38,7 +40,6 @@ Latest stable releases checked on 21 December 2026. They are pinned in `pom.xml`
 | Spring Boot | 4.2.x | Manages Spring, Hibernate, Flyway, JUnit, Mockito and Testcontainers versions |
 | springdoc-openapi | 3.3.x | Confirm it works with the pinned Spring Boot during foundation |
 | MapStruct | 1.6.3 | |
-| Apache PDFBox | 3.0.x | Khmer text needs an embedded Khmer font and a shaping check. See [payroll](features/payroll.md) |
 | MinIO Java client | 9.0.x | Used only inside `common/storage` |
 | PostgreSQL | 17 | |
 | Object storage server | Decision needed | The official image is no longer available. See [decision Q1](decisions.md#open-questions) |
@@ -54,12 +55,13 @@ HRMS-Backend/
 │   │   │   ├── common/
 │   │   │   │   ├── exception/     AppException, ErrorCode, GlobalExceptionHandler
 │   │   │   │   ├── response/      ApiResponse, PageMeta, ErrorResponse
-│   │   │   │   ├── utils/         MoneyRounding, DateRanges, CsvWriter
+│   │   │   │   ├── utils/         DateRanges, CsvWriter
 │   │   │   │   ├── audit/         AuditRecorder (interface), AuditEntry
 │   │   │   │   ├── persistence/   BaseEntity
-│   │   │   │   └── storage/       FileStorage, FileValidator, StoredFile
+│   │   │   │   ├── storage/       FileStorage, FileValidator, StoredFile
+│   │   │   │   └── workflow/      DecisionSource, AttentionSource, ExternalIds
 │   │   │   ├── security/          Filter chain, JWT, CurrentUser, AccessScope, Permissions
-│   │   │   ├── modules/           17 modules, see below
+│   │   │   ├── modules/           20 modules, see module-ownership.md
 │   │   │   └── HrmsApplication.java
 │   │   └── resources/
 │   │       ├── db/migration/
@@ -80,7 +82,7 @@ A module starts with its `api` package only. Add the other folders when you need
 ### Module layout
 
 ```
-modules/payroll/
+modules/leave/
 ├── api/          What other modules may use
 ├── controller/
 ├── service/
@@ -118,61 +120,47 @@ Arrows point to the module whose `api` package is used. Every module may also us
 ```mermaid
 flowchart LR
   auth --> employee
+  employee --> employment
   employee --> organization
-  employee --> auth
+  employee --> leave
   organization --> employee
-  contract --> employee
-  attendance --> employee
+  organization --> employment
+  employment --> employee
+  employment --> organization
+  contract --> employment
+  contract --> document
+  document --> employee
   attendance --> organization
   attendance --> leave
   leave --> attendance
   leave --> organization
-  leave --> employee
-  payroll --> employee
-  payroll --> contract
-  payroll --> organization
-  payroll --> attendance
-  payroll --> leave
-  payroll --> benefit
-  payroll --> promotion
-  benefit --> employee
-  benefit --> organization
-  promotion --> employee
-  promotion --> organization
-  organization --> leave
-  recruitment --> employee
-  recruitment --> organization
-  recruitment --> lifecycle
-  lifecycle --> employee
-  lifecycle --> auth
-  lifecycle --> organization
-  performance --> employee
-  performance --> organization
-  training --> employee
-  training --> organization
-  selfservice --> employee
   selfservice --> organization
-  selfservice --> contract
   selfservice --> attendance
-  notification --> employee
-  notification --> organization
-  administration --> employee
+  selfservice --> leave
+  selfservice --> document
+  report --> attendance
+  report --> leave
+  integration --> employee
+  integration --> organization
+  integration --> leave
 ```
 
-Some modules, such as `auth` and `employee` or `attendance` and `leave`, refer to each other at module level. Each interface is therefore implemented by its own small bean that depends on repositories only, never on the module's main service. This prevents circular bean dependencies.
+The diagram shows the required modules. Extras may use required modules, never the other way round, so an unfinished extra cannot break required work. Every module with employee data also uses `employee.api`. Some modules, such as `employee` and `employment` or `attendance` and `leave`, refer to each other. Each interface is therefore implemented by its own small bean that depends on repositories only, never on the module's main service. This prevents circular bean dependencies.
 
-`report` depends on no Java interface. It reads through its own database views. See [report](features/report.md).
+`report` uses its own views for the headcount and the module interfaces for attendance and leave, so each figure is calculated in one place.
 
 ## 6. Request lifecycle
 
 1. Nginx forwards the request with a request ID.
-2. `JwtAuthenticationFilter` verifies the signature and expiry, then checks that the session and the account are still active. This check is what makes deactivation immediate (AUTH-05).
+2. `JwtAuthenticationFilter` verifies the signature and expiry, then loads the session, account, roles, employee link and employment status. This makes a separation or a role change effective at the next request (XR-HRMS-03).
 3. `@PreAuthorize` checks the permission.
 4. The controller validates the DTO.
-5. The service checks resource access with `AccessScope`, applies the rules and saves in one transaction.
-6. The audit entry is written in the same transaction, so a change and its audit record succeed or fail together.
-7. Notifications run after commit, so a rolled-back change never notifies anyone.
+5. The service checks record access with `AccessScope`, applies the rules and saves in one transaction. A decision also calls `DecisionRouter` inside that transaction.
+6. The audit entry is written in the same transaction. If it fails, the change fails.
+7. Notices run after commit, in their own transaction. If one fails, the change stays.
 8. `GlobalExceptionHandler` turns exceptions into the standard error body.
+
+Requests to `/api/v1/hrms/**` take another filter chain with service credentials, their own checks and `application/problem+json` errors. See [integration](features/integration.md).
 
 ## 7. Shared components
 
@@ -183,29 +171,28 @@ Some modules, such as `auth` and `employee` or `attendance` and `leave`, refer t
 | `FileStorage` | `store`, `open`, `delete`; the only code that knows about MinIO |
 | `FileValidator` | Size, extension and real content type check |
 | `CurrentUser` | `userId()`, `employeeId()`, `permissions()`, `isSelf(employeeId)` |
-| `AccessScope` | `requireSelf`, `requireEmployee`, `requireNotSelf`, `visibleDepartmentIds` |
-| `MoneyRounding` | Rounds `HALF_UP` to the currency's minor units: USD 2, KHR 0 |
+| `AccessScope` | `requireSelf`, `requireEmployee`, `requireNotSelf`, `visibleEmployeeIds`. Team scope follows the reporting line |
+| `DecisionRouter` | Who decides a leave request, cancellation or correction right now |
+| `DecisionSource`, `AttentionSource` | Let modules contribute to the queue, the reminders and the dashboard |
+| `ExternalIds` | Random public IDs such as `emp_...` that encode nothing |
 | `Clock` bean | Zone `Asia/Phnom_Penh`; tests replace it |
 
 ## 8. Cross-cutting behaviour
 
-**Transactions and concurrency.** Exactly-once operations (leave approval, promotion apply, applicant hire, payroll finalization) lock the row with `SELECT ... FOR UPDATE`, check the status, and are backed by a unique constraint. Ordinary edits use optimistic locking through `version`.
+**Transactions and concurrency.** One-time effects (check-in, leave approval and cancellation, corrections, taking an HR request) lock the row, check the state, and are backed by a unique constraint. Leave locks the employee first and the balance second, always in that order. Ordinary edits use optimistic locking through `version`.
+
+**Two counters.** `version` protects an edit and stays inside HRMS. `revision` is published, starts at 1, and rises only when a published field changes. An employee has one `revision` for both published lists.
+
+**Published data.** Lists come from committed rows in one `REPEATABLE READ` snapshot. Planned appointments, future statuses, drafts and undecided leave never appear.
 
 **Time.** Timestamps are stored in UTC. HR dates are calendar dates in `Asia/Phnom_Penh`. Check-in uses the server clock only.
 
-**Files.** Files stream through the API after an access check. Presigned URLs are not used because a leaked link would bypass authorization. Object keys are random UUIDs.
+**Files.** Files stream through the API after an access check. Presigned URLs are not used because a leaked link would bypass authorization. Object keys are random UUIDs. A failure of the file store does not stop the service API.
 
-**Scheduled jobs.** One API instance runs in this release. Every job must be safe to run twice, using a unique key rather than relying on timing.
-
-| Job | Module | Schedule (Phnom Penh) |
-| --- | --- | --- |
-| Close previous day: absences, missing checkouts | attendance | 00:30 daily |
-| Deactivate access for departures | lifecycle | 23:55 daily |
-| Contract expiry reminders | contract | 07:00 daily |
-| Due transfer reminders | promotion | 07:10 daily |
-| Checklist, training and review reminders | lifecycle, training, performance | 07:20 daily |
-| Remove expired sessions | auth | 02:00 daily |
+**No business jobs.** Day statuses, reminders and expiry are calculated when they are read, so nothing depends on a nightly run. The only required job removes expired sessions and snapshots. Extras may add their own reminder jobs; each must be safe to run twice.
 
 **Logging.** One line per request with request ID, user ID, method, path, status and duration. Never log request bodies.
 
-**Performance target.** 95% of employee list and search requests finish within 2 seconds with 100 employees and five concurrent users (NFR-07).
+**Test controls.** Loading fixtures, moving the clock and forcing faults exist only in the `test` and `conformance` profiles and cannot be reached in others.
+
+**Performance target.** 95% of ordinary requests, and of one page of a service list, finish within 2 seconds with 10 sessions at once and the benchmark seed: 30 employees, three months of attendance and a year of leave (NFR-02, NFR-03).

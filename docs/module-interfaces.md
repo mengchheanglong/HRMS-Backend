@@ -1,6 +1,8 @@
 # Module interfaces
 
-A module may use another module only through the types listed here. They live in `com.kit.hrms.modules.<module>.api` and are created in the foundation step, so every consumer can compile and mock them from the first week.
+A module may use another module only through the types listed here. They live in `com.kit.hrms.modules.<module>.api`.
+
+> The interfaces on `main` still follow the earlier scope. The foundation update in [module-ownership.md](module-ownership.md#3-foundation-update) adds this list; section 4 covers the extras.
 
 Rules:
 
@@ -9,7 +11,7 @@ Rules:
 - Implementations are package-private beans that depend on their own repositories, or on other `api` interfaces. They never depend on the module's main service.
 - Calls join the caller's transaction, so the whole operation commits or rolls back together.
 - A missing record throws `ResourceNotFoundException` unless the return type is `Optional`.
-- Enums used in a ref, such as `EmployeeStatus`, live in the same `api` package.
+- An interface does not check the user's permission. The calling service does, before it calls.
 
 ## 1. Interfaces
 
@@ -18,13 +20,10 @@ Rules:
 ```java
 public interface UserAccounts {
     Optional<UserRef> findByEmployeeId(UUID employeeId);
-    Set<UUID> findActiveUserIdsWithPermission(String permission);
-    void deactivateByEmployeeId(UUID employeeId, String reason);   // no effect if already inactive
+    boolean hasRole(UUID employeeId, String roleCode);        // false for a deactivated account
 }
-public record UserRef(UUID id, String username, UUID employeeId, boolean active) {}
+public record UserRef(UUID id, String externalId, String username, UUID employeeId, boolean active) {}
 ```
-
-Used by: `employee`, `lifecycle`, and every module that notifies an employee or HR.
 
 ### employee
 
@@ -32,35 +31,24 @@ Used by: `employee`, `lifecycle`, and every module that notifies an employee or 
 public interface EmployeeLookup {
     EmployeeRef get(UUID employeeId);
     Map<UUID, EmployeeRef> getAll(Collection<UUID> employeeIds);
-    List<EmployeeRef> findEmployedBetween(LocalDate from, LocalDate to);
+    List<EmployeeRef> findRegistered(EmployeeFilter filter);  // unit, status
 }
 public record EmployeeRef(UUID id, String staffNo, String fullName, String workEmail,
-        EmployeeStatus status, EmploymentType employmentType,
-        LocalDate hireDate, LocalDate departureDate) {}
+        RecordState recordState, EmployeeStatus status, LocalDate statusEffectiveDate,
+        UUID departmentId, String positionTitle, boolean academicScheduling, long revision) {}
 
-public interface EmployeeRegistration {
-    UUID register(RegisterEmployeeCommand command);    // creates the employee and first assignment
+/** The only way to change a published field from outside the module. */
+public interface EmployeePublication {
+    long publish(UUID employeeId, PublishedChange change);    // raises the revision at most once per transaction
+    void positionTitleChanged(UUID positionId, String title);
 }
-public record RegisterEmployeeCommand(String fullName, String khmerName, String personalEmail,
-        String phone, LocalDate hireDate, EmploymentType employmentType,
-        UUID departmentId, UUID positionId, UUID approverEmployeeId) {}
+public record PublishedChange(EmployeeStatus status, LocalDate statusEffectiveDate,
+        UUID departmentId, UUID positionId, String positionTitle, boolean register) {}
 
-public interface EmployeeDepartures {
-    void recordDeparture(UUID employeeId, LocalDate departureDate, EmployeeStatus status, String reason);
-}
-
-public interface EmployeeSelfUpdate {
-    EmployeeContact getContact(UUID employeeId);
-    EmployeeContact updateContact(UUID employeeId, UpdateContactCommand command);
-}
-public record EmployeeContact(String personalEmail, String phone, String address,
-        List<EmergencyContactRef> emergencyContacts, long version) {}
-public record EmergencyContactRef(String name, String relationship, String phone) {}
-public record UpdateContactCommand(String personalEmail, String phone, String address,
-        List<EmergencyContactRef> emergencyContacts, long version) {}
+public interface EmployeeProjectionSource { List<PublishedEmployee> capture(); }   // registered employees only
 ```
 
-Used by: `EmployeeLookup` by every module with employee data, `EmployeeRegistration` by `recruitment`, `EmployeeDepartures` by `lifecycle`, `EmployeeSelfUpdate` by `selfservice`.
+Used by: `EmployeeLookup` by every module with employee data; `EmployeePublication` by `employment` and `organization` only; `EmployeeProjectionSource` by `integration` only.
 
 ### organization
 
@@ -68,78 +56,164 @@ Used by: `EmployeeLookup` by every module with employee data, `EmployeeRegistrat
 public interface OrganizationLookup {
     DepartmentRef getDepartment(UUID departmentId);
     PositionRef getPosition(UUID positionId);
-    AssignmentRef assignmentOn(UUID employeeId, LocalDate date);
-    Set<UUID> departmentIdsManagedBy(UUID employeeId);
-    List<UUID> employeeIdsInDepartment(UUID departmentId, LocalDate date);
 }
-public record DepartmentRef(UUID id, String code, String name, UUID managerEmployeeId, boolean archived) {}
-public record PositionRef(UUID id, String title, UUID departmentId, boolean archived) {}
-public record AssignmentRef(UUID id, UUID employeeId, UUID departmentId, UUID positionId,
-        UUID approverEmployeeId, LocalDate effectiveFrom, LocalDate effectiveTo) {}
+public record DepartmentRef(UUID id, String externalId, String code, String name, UUID parentId, boolean active) {}
+public record PositionRef(UUID id, String code, String title, boolean active) {}
 
-public interface ApproverResolver {
-    Optional<UUID> resolveApprover(UUID employeeId, LocalDate date);   // empty means HR decides
+public interface ReportingLines {
+    Optional<UUID> currentSupervisor(UUID employeeId);
+    Set<UUID> currentDirectReports(UUID supervisorEmployeeId);
 }
 
-public interface AssignmentCommands {
-    UUID changeAssignment(ChangeAssignmentCommand command);    // closes the current one, opens the next
-    void endAssignment(UUID employeeId, LocalDate lastDay);    // called when an employee departs
+/** Implements security.md, section 6. There is no second implementation anywhere. */
+public interface DecisionRouter {
+    DecisionRoute route(UUID employeeId, boolean confidential);
+    DecisionRoute requireDecisionMaker(UUID employeeId, boolean confidential, String takeoverReason);
 }
-public record ChangeAssignmentCommand(UUID employeeId, UUID departmentId, UUID positionId,
-        UUID approverEmployeeId, LocalDate effectiveFrom, String reason, UUID promotionRequestId) {}
+public record DecisionRoute(RouteTarget target, UUID supervisorEmployeeId, RouteReason reason) {}
+public enum RouteTarget { SUPERVISOR, HR }
+public enum RouteReason { REPORTING_LINE, NO_ELIGIBLE_SUPERVISOR, CONFIDENTIAL, TAKEOVER }
+
+public interface UnitProjectionSource { List<PublishedUnit> capture(); }           // fails on a cycle or missing parent
 ```
 
-Used by: `employee`, `attendance`, `leave`, `promotion`, `performance`, `recruitment`. `security.AccessScope` calls `departmentIdsManagedBy` through a small `DepartmentScopeProvider` interface that `organization` implements.
+Used by: `ReportingLines` by `attendance`, `leave`, `selfservice`, and by `security.AccessScope` through a small provider interface; `DecisionRouter` by `attendance` and `leave`.
 
-**Approver rule.** The approver is `approverEmployeeId` on the assignment, or the department manager when it is empty. The result is empty when that person is the requester, is inactive, or is on approved leave today. HR can always decide a pending request, except their own.
+`requireDecisionMaker` throws `SELF_ACTION_FORBIDDEN` for one's own item and `NOT_DECISION_MAKER` when the item belongs to someone else now. Call it before revealing any result, and inside the saving transaction.
 
-### contract
+### employment
 
 ```java
-public interface ContractLookup {
-    Optional<ContractRef> activeContract(UUID employeeId, LocalDate date);
-    ContractRef get(UUID contractId);
+public interface EmploymentLookup {
+    Optional<AppointmentRef> currentAppointment(UUID employeeId);
+    AppointmentRef getAppointment(UUID appointmentId);
+    boolean departmentHasCurrentAppointments(UUID departmentId);
+    boolean positionHasCurrentAppointments(UUID positionId);
 }
-public record ContractRef(UUID id, String contractNo, UUID employeeId, ContractType type,
-        LocalDate startDate, LocalDate endDate, ContractStatus status) {}
+public record AppointmentRef(UUID id, UUID employeeId, UUID departmentId, UUID positionId,
+        LocalDate startDate, LocalDate endDate, LocalDate probationEndDate, AppointmentState state) {}
 ```
 
-Used by: `payroll`, `selfservice`.
+### document
+
+```java
+public interface DocumentStore {
+    DocumentRef store(StoreDocumentCommand command);
+    DocumentRef addVersion(UUID documentId, MultipartFile file);
+    DocumentRef get(UUID documentId);
+    DocumentContent open(UUID documentId);                    // newest version; writes the audit event for restricted files
+}
+public record StoreDocumentCommand(UUID employeeId, String title, DocumentCategory category,
+        Classification classification, boolean employeeVisible, MultipartFile file) {}
+public record DocumentRef(UUID id, UUID employeeId, DocumentCategory category, String fileName,
+        String contentType, long sizeBytes, Instant uploadedAt) {}
+```
+
+Used by: `contract` and `selfservice`. The caller checks access first, because only it knows the rule of its record.
 
 ### attendance
 
 ```java
-public interface WorkCalendar {
-    List<WorkDay> days(UUID employeeId, LocalDate from, LocalDate to);   // one entry per calendar day
+public interface WorkSchedules {
+    List<ScheduleDayRef> resolve(UUID employeeId, LocalDate from, LocalDate to);   // one entry per date
 }
-public record WorkDay(LocalDate date, DayKind kind, LocalTime start, LocalTime end) {}
-public enum DayKind { WORKDAY, HOLIDAY, OFF }
+public record ScheduleDayRef(LocalDate date, ScheduleKind kind, List<TimeInterval> intervals) {}
+public enum ScheduleKind { WORKDAY, NON_WORKING, NOT_SCHEDULED }
 
-public interface OvertimeFeed {
-    List<ApprovedOvertime> approvedBetween(Collection<UUID> employeeIds, LocalDate from, LocalDate to);
+public interface AttendanceDays {
+    List<AttendanceDayRef> days(Collection<UUID> employeeIds, LocalDate from, LocalDate to);
 }
-public record ApprovedOvertime(UUID requestId, UUID employeeId, LocalDate date, BigDecimal hours) {}
+public record AttendanceDayRef(UUID employeeId, LocalDate date, DayStatus status, Set<DayFlag> flags,
+        Instant effectiveIn, Instant effectiveOut, Integer workMinutes) {}
 ```
 
-```java
-public interface AttendanceRefresh {
-    void recompute(UUID employeeId, Collection<LocalDate> dates);   // leave was approved or cancelled
-}
-```
-
-`HOLIDAY` is returned only when the date would otherwise be a workday. Used by: `WorkCalendar` by `leave`, `payroll` and `selfservice`; `OvertimeFeed` by `payroll`; `AttendanceRefresh` by `leave`.
+Used by: `WorkSchedules` by `leave`; `AttendanceDays` by `selfservice` and `report`.
 
 ### leave
 
 ```java
-public interface LeaveFeed {
-    List<LeaveDay> approvedDays(Collection<UUID> employeeIds, LocalDate from, LocalDate to);
+public interface ApprovedLeave {
+    List<LeaveHalfRef> approved(Collection<UUID> employeeIds, LocalDate from, LocalDate to);
+    List<LeavePeriodRef> periods(Collection<UUID> employeeIds, LocalDate from, LocalDate to);
 }
-public record LeaveDay(UUID leaveRequestDayId, UUID employeeId, LocalDate date,
-        BigDecimal fraction, boolean paid) {}          // fraction is 1.0 or 0.5
+public record LeaveHalfRef(UUID employeeId, LocalDate date, boolean firstHalf, boolean secondHalf) {}
+public record LeavePeriodRef(UUID employeeId, LocalDate startDate, LocalDate endDate,
+        BigDecimal quantity, String leaveTypeName) {}         // the type is null when it is confidential
+
+public interface LeaveFigures { List<LeaveFigure> forYear(LeaveFigureFilter filter); }  // for reports
+
+public interface AvailabilitySharing { void shareOpenWindows(UUID employeeId); }
+public interface AvailabilityProjectionSource { List<PublishedAvailability> capture(); }  // shared windows only
 ```
 
-Used by: `attendance`, `organization` (approver absence), `payroll`.
+### administration
+
+```java
+public interface AppSettings {
+    String getString(String key);
+    int getInt(String key);
+    BigDecimal getDecimal(String key);
+}
+```
+
+### notification
+
+```java
+public interface NotificationSender {
+    void send(NotificationCommand command);
+}
+public record NotificationCommand(String eventKey, NotificationType type, Set<UUID> recipientUserIds,
+        String title, String body, String linkPath) {}
+```
+
+The pair `(eventKey, recipient)` is unique, so sending twice delivers once. Notices are stored after the caller's transaction commits. Types, recipients and keys are in [notification](features/notification.md#requests-and-responses).
+
+## 2. Interfaces that several modules implement
+
+These live in `common/workflow`. Spring injects all implementations as a list, so a new source needs no change in the consumer.
+
+```java
+public interface DecisionSource {
+    List<PendingDecisionRef> pendingFor(UUID supervisorEmployeeIdOrNull, boolean hr, boolean confidentialAllowed);
+}
+
+public interface AttentionSource {
+    List<AttentionItemRef> items(AttentionQuery query);       // employee filter and the caller's permissions
+}
+public record AttentionItemRef(AttentionKind kind, UUID employeeId, LocalDate date, String linkPath) {}
+```
+
+| Interface | Implemented by | Used by |
+| --- | --- | --- |
+| `DecisionSource` | `leave`, `attendance` | `selfservice` for `/decisions` |
+| `AttentionSource` | `organization`, `employment`, `contract`, `attendance`, `leave`, `selfservice` | `employment` (open matters), `notification` (reminders), `report` (dashboard) |
+
+A source returns nothing for what the caller may not see. The contract source, for example, returns an empty list without `contract:manage`.
+
+## 3. Shared services in `common`
+
+```java
+public interface AuditRecorder { void record(AuditEntry entry); }
+public record AuditEntry(AuditCategory category, String action, String recordType, UUID recordId,
+        Long recordRevision, UUID subjectEmployeeId, AuditOutcome outcome,
+        List<FieldChange> changes, String reasonCategory) {}
+
+public interface FileStorage {
+    StoredFile store(MultipartFile file);                     // validates, then stores under a random key
+    InputStream open(String storageKey);
+    void delete(String storageKey);
+}
+
+public interface ExternalIds { String next(ExternalIdType type); }   // emp_, org_, avl_, lve_, hrr_, usr_
+```
+
+Only `document` uses `FileStorage`. If the database transaction rolls back, the stored file is deleted.
+
+Audit action names are `<module>.<verb>`, for example `leave.approved`. Restricted and contract fields appear as names without values.
+
+## 4. Interfaces of the extras
+
+These are on `main` and stay. `OvertimeFeed` in `attendance.api` and `ContractLookup` in `contract.api` stay as well, for payroll.
 
 ### benefit
 
@@ -179,40 +253,12 @@ public interface OnboardingStarter {
 
 Used by: `recruitment`.
 
-### administration
-
-```java
-public interface AppSettings {
-    String getString(String key);
-    int getInt(String key);
-    BigDecimal getDecimal(String key);
-}
-```
-
-Used by: any module with a configurable value. Keys and defaults are listed in [administration](features/administration.md#settings).
-
-### notification
-
-```java
-public interface NotificationSender {
-    void send(NotificationCommand command);
-}
-public record NotificationCommand(String eventKey, NotificationType type, Set<UUID> recipientUserIds,
-        String title, String body, String linkPath) {}
-```
-
-Used by: every module. `eventKey` identifies the event, for example `leave.decided:<requestId>`. The pair `(eventKey, recipient)` is unique, so sending twice delivers once (NOT-03). Notifications are stored after the caller's transaction commits. Never include salary, scores, leave reasons or document contents.
-
-## 2. Notification types
+### Notification types of the extras
 
 | Type | Sent by | Recipient | Event key |
 | --- | --- | --- | --- |
-| `LEAVE_SUBMITTED` | leave | Approver, or HR when there is none | `leave.submitted:<id>` |
-| `LEAVE_DECIDED` | leave | Requester | `leave.decided:<id>` |
-| `LEAVE_CANCELLED` | leave | Approver if the employee cancelled; employee if HR did | `leave.cancelled:<id>` |
 | `OVERTIME_SUBMITTED` | attendance | Approver or HR | `overtime.submitted:<id>` |
 | `OVERTIME_DECIDED` | attendance | Requester | `overtime.decided:<id>` |
-| `CONTRACT_EXPIRING` | contract | HR | `contract.expiring:<id>:<days>` |
 | `PROMOTION_SUBMITTED` | promotion | HR | `promotion.submitted:<id>` |
 | `PROMOTION_DECIDED` | promotion | Requester | `promotion.decided:<id>` |
 | `PROMOTION_DUE` | promotion | HR | `promotion.due:<id>` |
@@ -228,28 +274,18 @@ Used by: every module. `eventKey` identifies the event, for example `leave.decid
 | `DEVELOPMENT_ASSIGNED` | training | Employee | `development.assigned:<id>` |
 | `APPLICATION_RECEIVED` | recruitment | HR | `application.received:<id>` |
 | `APPLICANT_STAGE_CHANGED` | recruitment | HR | `applicant.stage:<historyId>` |
-| `DOCUMENT_REQUEST_SUBMITTED` | selfservice | HR | `docreq.submitted:<id>` |
-| `DOCUMENT_REQUEST_DECIDED` | selfservice | Requester | `docreq.decided:<id>:<status>` |
 | `ANNOUNCEMENT` | notification | Selected staff | `announcement:<id>` |
 
-"HR" and "payroll officers" are resolved with `findActiveUserIdsWithPermission` and the permission needed for the next action, for example `leave:decide:all`.
+### Replaced by the required modules
 
-## 3. Shared services in `common`
-
-```java
-public interface AuditRecorder { void record(AuditEntry entry); }
-public record AuditEntry(String action, String recordType, UUID recordId, UUID subjectEmployeeId,
-        Map<String, Object> before, Map<String, Object> after, String reason) {}
-
-public interface FileStorage {
-    StoredFile store(FileCategory category, MultipartFile file);   // validates, then stores under a random key
-    StoredFile store(FileCategory category, String fileName, String contentType, byte[] content);
-    InputStream open(String storageKey);
-    void delete(String storageKey);
-}
-public record StoredFile(String storageKey, String fileName, String contentType, long sizeBytes, String sha256) {}
-```
-
-Modules save the `StoredFile` values in their own table and expose their own download endpoint, because only they know who may read the file. If the database transaction rolls back, the stored file is deleted.
-
-Audit action names are `<module>.<verb>`, for example `leave.approved`. For `compensation.*` and `payroll.*`, `before` and `after` hold changed field names only, because system administrators can read the audit log but not salaries.
+| Before | Now |
+| --- | --- |
+| `AssignmentCommands`, `OrganizationLookup.assignmentOn` | Appointments in `employment`; `EmploymentLookup` |
+| `ApproverResolver` | `DecisionRouter` |
+| `OrganizationLookup.departmentIdsManagedBy` | `ReportingLines.currentDirectReports` |
+| `EmployeeRegistration` (used by `recruitment`) | Create a draft, then apply its first appointment |
+| `EmployeeDepartures` (used by `lifecycle`) | A status change to `SEPARATED` in `employment` |
+| `EmployeeSelfUpdate` | None. Employees send a profile correction request |
+| `WorkCalendar` | `WorkSchedules` |
+| `LeaveFeed` | `ApprovedLeave` |
+| `AttendanceRefresh` | None. Day statuses are calculated when read |

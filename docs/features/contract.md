@@ -1,85 +1,78 @@
-# contract: employment contracts
+# contract: contract metadata (HRMS04)
 
-**Owner:** Khemrak Pasey · **SRS:** 3.4 (CON-01 to CON-05) · **Package:** `modules/contract`
+**Owner:** Khemrak Pasey · **Requirements:** FR-HRMS-04-01 to 04-04 · **Package:** `modules/contract`
 
 ## Scope
 
-Contract records, renewal, replacement, ending and expiry reminders. Compensation (CON-02) is stored in `payroll` and linked by `contractId`, because HR may not see salaries.
+That a contract exists, for which period, and what happens next. HRMS does not write contracts, judge them, sign them or hold salary terms.
 
 ## Data
 
 | Table | Columns |
 | --- | --- |
-| `contracts` | `contract_no varchar(20)` unique, `employee_id`, `type`, `start_date`, `end_date` nullable, `original_end_date` nullable, `terms text`, `status`, `previous_contract_id` nullable, `end_reason`, file columns nullable. Non-cancelled date ranges cannot overlap for one employee |
+| `contracts` | `employee_id`, `appointment_id`, `contract_type` (demonstration label), `start_date`, `end_date` nullable, `state`, `renewal_status`, `previous_contract_id` nullable and unique, `document_id` nullable, `end_reason`. Exclusion constraint: `CURRENT` contracts of one employee do not overlap |
 
 | Enum | Values |
 | --- | --- |
-| `ContractType` | `PERMANENT`, `FIXED_TERM`, `PROBATION`, `PART_TIME`, `INTERNSHIP` |
-| `ContractStatus` | Stored: `CONFIRMED`, `CANCELLED`. Returned, from the dates: `UPCOMING`, `ACTIVE`, `EXPIRED`, `CANCELLED` |
+| `ContractState` | `DRAFT`, `CURRENT`, `SUPERSEDED`, `ENDED`, `DISCARDED` |
+| `RenewalStatus` | `NOT_STARTED`, `IN_REVIEW`, `RENEWED`, `NOT_RENEWED` |
 
-Deriving the status from the dates means it can never be out of date.
+"Expired" is calculated from the end date. It is not a state.
 
 ## API
 
+Every endpoint needs `contract:manage`. The file also needs `document:restricted`.
+
 | Method | Path | Access | Purpose | Req |
 | --- | --- | --- | --- | --- |
-| `GET` | `/contracts` | `contract:read:all` | List. Filters: `employeeId`, `departmentId`, `type`, `status`, `endsFrom`, `endsTo`. Sort: `startDate`, `endDate` | CON-01 |
-| `POST` | `/contracts` | `contract:write` | Create | CON-01, CON-04 |
-| `GET` | `/contracts/{id}` | `contract:read:all` | Detail with previous and next contract | CON-01, CON-03 |
-| `PUT` | `/contracts/{id}` | `contract:write` | Correct a contract that has not started | CON-01 |
-| `POST` | `/contracts/{id}/renew` | `contract:write` | New contract that follows this one | CON-03 |
-| `POST` | `/contracts/{id}/replace` | `contract:write` | End this contract early and start another | CON-03 |
-| `POST` | `/contracts/{id}/end` | `contract:write` | End early without a successor | CON-03 |
-| `POST` | `/contracts/{id}/cancel` | `contract:write` | Cancel one that has not started; reason required | CON-03 |
-| `PUT` | `/contracts/{id}/file` | `contract:write` | Attach the signed copy (multipart) | CON-01 |
-| `GET` | `/contracts/{id}/file` | `contract:write` | Download the signed copy | CON-01 |
-| `GET` | `/contracts/expiring` | `contract:read:all` | Contracts ending soon, not paged. `withinDays`, default from settings | CON-05 |
+| `GET` | `/contracts` | `contract:manage` | List. Filters: `employeeId`, `state`, `renewalStatus`, `endsBefore`. Sort: `endDate`, `startDate` | 04-01 |
+| `POST` | `/contracts` | `contract:manage` | Record a draft, or a successor with `previousContractId` | 04-01, 04-03 |
+| `GET` | `/contracts/{id}` | `contract:manage` | Detail with the chain | 04-01 |
+| `PUT` | `/contracts/{id}` | `contract:manage` | Change a draft, or correct a current one with a reason | 04-01, 04-03 |
+| `POST` | `/contracts/{id}/confirm` | `contract:manage` | Make it current; a predecessor becomes `SUPERSEDED` | 04-01, 04-03 |
+| `POST` | `/contracts/{id}/discard` | `contract:manage` | Discard a draft | 04-01 |
+| `PUT` | `/contracts/{id}/renewal-status` | `contract:manage` | Set `IN_REVIEW` or `NOT_RENEWED` | 04-03 |
+| `POST` | `/contracts/{id}/end` | `contract:manage` | End it; reason required | 04-03 |
+| `POST` | `/contracts/{id}/file` | `contract:manage` and `document:restricted` | Attach the file (multipart) | 04-02 |
+| `GET` | `/contracts/{id}/file` | `contract:manage` and `document:restricted` | Download; audited | 04-02 |
+| `GET` | `/contracts/expiring` | `contract:manage` | Current contracts that expire within the reminder period or have expired, not paged | 04-04 |
 
 ## Requests and responses
 
-**`CreateContractRequest`**: `employeeId`*, `type`*, `startDate`*, `endDate`, `terms`
+**`ContractRequest`**: `employeeId`*, `appointmentId`*, `contractType`* (1-40), `startDate`*, `endDate` (empty means open-ended), `previousContractId`, `correctionReason`; `version`* on update
 
-**`UpdateContractRequest`**: the same without `employeeId`, plus `version`*
+**`ContractResponse`**: `id`, `employee`, `appointment` (`Ref`), `contractType`, `startDate`, `endDate`, `state`, `renewalStatus`, `expired`, `daysLeft`, `previousContractId`, `nextContractId`, `filePresent`, `file` (`FileInfo`; null without `document:restricted`), `version`
 
-**`RenewContractRequest`**: `type`*, `startDate`* (after this contract's end date), `endDate`, `terms`
-
-**`ReplaceContractRequest`**: the renew fields plus `reason`*. `startDate` must fall inside the current contract.
-
-**`EndContractRequest`**: `endDate`* (from the start date to the current end date), `reason`*
-
-**`ContractResponse`**: `id`, `contractNo`, `employee`, `type`, `startDate`, `endDate`, `originalEndDate`, `terms`, `status`, `daysUntilEnd`, `previousContractId`, `nextContractId`, `endReason`, `file`, `version`
-
-A payroll officer reads contracts to link compensation but does not receive `terms` or `file`.
+**`EndContractRequest`**: `endedOn`*, `reason`* · **`RenewalStatusRequest`**: `renewalStatus`*, `version`*
 
 ## Rules
 
-1. `FIXED_TERM`, `PROBATION` and `INTERNSHIP` need an end date.
-2. The end date is on or after the start date; the start date is on or after the hire date.
-3. Contracts of one employee never overlap. Both the service and the database check this.
-4. A started contract is never edited. It is renewed, replaced or ended.
-5. Replacing ends the old contract the day before the new one starts, in one transaction, and keeps the old end date in `originalEndDate`.
-6. The reminder job uses the setting `contract.reminder-lead-days` and skips contracts that already have a successor.
-7. An expired contract does not deactivate the employee. HR decides.
+1. The appointment belongs to the same employee, and the start is before the end.
+2. An HR officer without `contract:manage` gets `403` for every path here and cannot learn whether a contract exists. The same holds for the employee and the supervisor.
+3. The file is stored through `document` with category `CONTRACT` and class `RESTRICTED`, for the same employee. With `contract:manage` only, the officer sees `filePresent` and no name or link.
+4. A successor starts after its predecessor ends, and a contract has at most one successor. Confirming it sets the predecessor to `SUPERSEDED` and `RENEWED`. The old file does not change.
+5. Correcting a confirmed contract needs a reason and keeps the earlier values in the audit history.
+6. Expiry changes no status, appointment, access or balance.
+7. The expiring list is calculated when it is opened. Open-ended contracts are not in it. Other officers see neither the list nor its count.
+8. There is no field for salary, allowance, tax or signature.
 
 ## Errors
 
 | Status | Code | When |
 | --- | --- | --- |
-| 409 | `CONTRACT_OVERLAP` | Dates clash; the error names the other contract |
-| 409 | `CONTRACT_STARTED` | Editing or cancelling a started contract |
-| 422 | `END_DATE_REQUIRED` | Rule 1 |
-| 422 | `DATE_RANGE_INVALID` | Rule 2 |
+| 409 | `CONTRACT_OVERLAP` | Overlaps a current contract |
+| 409 | `SUCCESSOR_EXISTS` | Rule 4 |
+| 422 | `APPOINTMENT_MISMATCH` | Rule 1 |
 
 ## Integration
 
-- **Provides:** `ContractLookup`.
-- **Uses:** `EmployeeLookup`, `AppSettings`, `UserAccounts`, `NotificationSender`, `FileStorage`.
-- **Notifies:** `CONTRACT_EXPIRING`.
-- **Audits:** create, update, renew, replace, end, cancel.
+- **Provides:** an `AttentionSource` for expiry, visible only with `contract:manage`.
+- **Uses:** `EmployeeLookup`, `EmploymentLookup`, `DocumentStore`, `AppSettings`.
+- **Audits:** every change, with field names only, and every opening of a file.
 
 ## Acceptance tests
 
-- CON-03: renewing twice leaves three linked contracts, and the first is unchanged.
-- CON-04: overlap is refused, including two requests at the same moment; adjacent dates are accepted.
-- CON-05: running the job twice on one day sends one reminder.
-- A payroll officer cannot see terms or change a contract.
+- FR-HRMS-04-01: an officer without the permission, the supervisor and the employee are refused without learning whether a contract exists.
+- FR-HRMS-04-02: an officer with the contract permission only sees the metadata; the file address is refused and audited.
+- FR-HRMS-04-03: confirming a successor leaves the employee's status and revision unchanged.
+- FR-HRMS-04-04: with a 60-day period, a contract that ends in 45 days shows 45 days left; 50 days later it is expired and the employee is still `ACTIVE`.
