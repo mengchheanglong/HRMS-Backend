@@ -1,5 +1,5 @@
 /**
- * Schedules, attendance and overtime. SRS 3.5. Owner: Hong Thanbrathna.
+ * Schedules, attendance and overtime. SRS 3.5. Owner: Mom Sothireak.
  *
  * <p>Specification: docs/features/attendance.md. Other modules may use the {@code api} package only.
  */

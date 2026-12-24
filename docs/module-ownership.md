@@ -8,17 +8,17 @@ This document lets five people work at the same time without editing the same fi
 
 Each owner delivers the feature end to end: tables, API, screens and tests, in both repositories.
 
-| Owner | Required | Extras, after the required part | Shared responsibility |
-| --- | --- | --- | --- |
-| Long Mengchheang | `integration` (service API, new) | `payroll` (on hold), `benefit` | Backend architecture, `common/`, `config/` |
-| Vy Seoul | `selfservice` (HRMS12, 13, 14), `notification` (HRMS23) | Announcements | Frontend architecture, `core/`, `shared/`, `layouts/` |
-| Khemrak Pasey | `employee` (HRMS01), `organization` (HRMS02), `employment` (HRMS03, new), `contract` (HRMS04) | Academic profiles, `promotion` | Published employee and unit fields |
-| Hong Thanbrathna | `auth`, `administration`, `attendance` (HRMS08, 09), `leave` (HRMS10) | Overtime, leave calendar | `security/`, permission matrix, audit |
-| Mom Sothireak | `document` (HRMS05, new), `report` (HRMS24) | `recruitment`, `lifecycle`, `performance`, `training`, other reports | File handling |
+| Owner | Required | Items | Extras, after the required part | Shared responsibility |
+| --- | --- | ---: | --- | --- |
+| Long Mengchheang | `integration` (service API, new), `report` (HRMS24) | 16 | `benefit`, other reports, `payroll` (on hold) | Backend architecture, `common/`, `config/` |
+| Vy Seoul | `selfservice` (HRMS12, 13, 14), `notification` (HRMS23) | 15 | Announcements | Frontend architecture, `core/`, `shared/`, `layouts/` |
+| Khemrak Pasey | `employee` (HRMS01), `organization` (HRMS02), `employment` (HRMS03, new) | 15 | Academic profiles, `promotion` | Published employee and unit fields |
+| Hong Thanbrathna | `auth`, `administration`, `security/`, `leave` (HRMS10) | 18 | Leave calendar | Permission matrix, audit |
+| Mom Sothireak | `attendance` (HRMS08, 09), `contract` (HRMS04), `document` (HRMS05, new) | 18 | Overtime, `recruitment`, `lifecycle`, `performance`, `training` | File handling |
 
-Existing modules keep their owners. Only the three new ones were added.
+"Items" counts the 82 required requirements. The 10 cross-cutting ones count for Hong Thanbrathna, who builds the shared part in `auth`, `administration` and `security/`. Long Mengchheang and Vy Seoul have fewer items because they also lead the foundation update.
 
-**The required work is uneven.** Hong Thanbrathna has 18 functional requirements plus security, Khemrak Pasey 19, Vy Seoul 15, Long Mengchheang 11 and Mom Sothireak 9. The team should decide in week 1 who helps with work schedules (HRMS08).
+One module always has one owner, so two people never edit the same folder. An extra follows its module. If someone falls behind, move a whole module, not half of one.
 
 The 10 cross-cutting requirements (XR) apply to every module. Each owner proves them in their own module.
 

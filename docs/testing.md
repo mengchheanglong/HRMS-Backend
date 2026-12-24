@@ -53,7 +53,7 @@ The IDs and values are in the specification, section 9.1. Performance uses a sep
 
 | # | Flow | Passes when | Owner |
 | --- | --- | --- | --- |
-| E2E-01 | Unit and position, new employee, appointment, supervisor, contract and file, schedule, attendance and correction, leave approval, HR request, reports | Each step uses records of the step before. The employee is in both published lists. One debit and one window | Khemrak Pasey, Hong Thanbrathna |
+| E2E-01 | Unit and position, new employee, appointment, supervisor, contract and file, schedule, attendance and correction, leave approval, HR request, reports | Each step uses records of the step before. The employee is in both published lists. One debit and one window | Khemrak Pasey, Mom Sothireak, Hong Thanbrathna |
 | E2E-02 | Cancel that leave, with a read by the AMS caller before and after | Balance restored once; same window, `CANCELLED`, higher revision; no type or reason anywhere | Hong Thanbrathna, Long Mengchheang |
 | E2E-03 | Separate an employee while a request, an open page and future leave exist | Both lists agree; access ends at once; items move; history stays | Khemrak Pasey, Vy Seoul |
 | E2E-04 | Clean setup, seed, short run of 01 and 02, restart, restore of data and files | Someone else can do it from the documents | Mom Sothireak, Long Mengchheang |

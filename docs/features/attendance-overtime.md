@@ -1,6 +1,6 @@
 # attendance: overtime and bulk schedules
 
-**Owner:** Hong Thanbrathna · **SRS v0.4:** ATT-06 · **Specification:** HRMS11, optional · **Package:** `modules/attendance`
+**Owner:** Mom Sothireak · **SRS v0.4:** ATT-06 · **Specification:** HRMS11, optional · **Package:** `modules/attendance`
 
 > **Extra, kept from the first scope.** The required modules come first; see [module-ownership.md](../module-ownership.md#4-build-order). Before you start, bring this file in line with the current [roles and record scope](../security.md) and [interfaces](../module-interfaces.md): where it says `:department`, use the reporting line (`:team`).
 

@@ -11,19 +11,19 @@ Update this file in the same pull request as any path or access change.
 | [employee](#employee) | Khemrak Pasey | 10 | Required |
 | [organization](#organization) | Khemrak Pasey | 15 | Required |
 | [employment](#employment) | Khemrak Pasey | 8 | Required |
-| [contract](#contract) | Khemrak Pasey | 11 | Required |
+| [contract](#contract) | Mom Sothireak | 11 | Required |
 | [document](#document) | Mom Sothireak | 9 | Required |
-| [attendance](#attendance) | Hong Thanbrathna | 27 | Required |
+| [attendance](#attendance) | Mom Sothireak | 27 | Required |
 | [leave](#leave) | Hong Thanbrathna | 24 | Required |
 | [selfservice](#selfservice) | Vy Seoul | 13 | Required |
 | [notification](#notification) | Vy Seoul | 5 | Required |
-| [report](#report) | Mom Sothireak | 8 | Required |
+| [report](#report) | Long Mengchheang | 8 | Required |
 | [integration](#integration) | Long Mengchheang | 6 | Required |
 | [employee-academic](#employee-academic) | Khemrak Pasey | 14 | Extra |
-| [attendance-overtime](#attendance-overtime) | Hong Thanbrathna | 7 | Extra |
+| [attendance-overtime](#attendance-overtime) | Mom Sothireak | 7 | Extra |
 | [leave-calendar](#leave-calendar) | Hong Thanbrathna | 3 | Extra |
 | [notification-announcements](#notification-announcements) | Vy Seoul | 7 | Extra |
-| [report-extras](#report-extras) | Mom Sothireak | 7 | Extra |
+| [report-extras](#report-extras) | Long Mengchheang | 7 | Extra |
 | [recruitment](#recruitment) | Mom Sothireak | 21 | Extra |
 | [lifecycle](#lifecycle) | Mom Sothireak | 23 | Extra |
 | [performance](#performance) | Mom Sothireak | 22 | Extra |
@@ -120,7 +120,7 @@ Update this file in the same pull request as any path or access change.
 
 ## contract
 
-[Specification](features/contract.md) · Khemrak Pasey
+[Specification](features/contract.md) · Mom Sothireak
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
@@ -154,7 +154,7 @@ Update this file in the same pull request as any path or access change.
 
 ## attendance
 
-[Specification](features/attendance.md) · Hong Thanbrathna
+[Specification](features/attendance.md) · Mom Sothireak
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
@@ -251,7 +251,7 @@ Update this file in the same pull request as any path or access change.
 
 ## report
 
-[Specification](features/report.md) · Mom Sothireak
+[Specification](features/report.md) · Long Mengchheang
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
@@ -300,7 +300,7 @@ Update this file in the same pull request as any path or access change.
 
 ## attendance-overtime
 
-[Specification](features/attendance-overtime.md) · Hong Thanbrathna
+[Specification](features/attendance-overtime.md) · Mom Sothireak
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
@@ -338,7 +338,7 @@ Update this file in the same pull request as any path or access change.
 
 ## report-extras
 
-[Specification](features/report-extras.md) · Mom Sothireak
+[Specification](features/report-extras.md) · Long Mengchheang
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 # report: dashboard and reports (HRMS24)
 
-**Owner:** Mom Sothireak · **Requirements:** FR-HRMS-24-01 to 24-05 · **Package:** `modules/report`
+**Owner:** Long Mengchheang · **Requirements:** FR-HRMS-24-01 to 24-05 · **Package:** `modules/report`
 
 ## Scope
 
