@@ -119,6 +119,17 @@ public class ServiceCredentialRegistry {
         }
     }
 
+    public Optional<com.kit.hrms.modules.integration.entity.ServiceConsumer> consumerForPrincipal(String principalId) {
+        if (principalId == null || principalId.isBlank()) {
+            return Optional.empty();
+        }
+        return activeCredentials().stream()
+                .filter(cred -> principalId.equals(cred.principalId()))
+                .map(CredentialConfig::consumer)
+                .filter(c -> c != null)
+                .findFirst();
+    }
+
     private List<CredentialConfig> activeCredentials() {
         if (testOrConformance && !testCredentials.isEmpty()) {
             return testCredentials;
