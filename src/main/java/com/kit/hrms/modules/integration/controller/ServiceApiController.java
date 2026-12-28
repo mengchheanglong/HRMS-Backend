@@ -1,6 +1,9 @@
 package com.kit.hrms.modules.integration.controller;
 
+import com.kit.hrms.modules.integration.dto.AvailabilityItem;
+import com.kit.hrms.modules.integration.dto.EmployeeDirectoryItem;
 import com.kit.hrms.modules.integration.dto.EmployeeStatusItem;
+import com.kit.hrms.modules.integration.dto.OrgUnitItem;
 import com.kit.hrms.modules.integration.dto.ServicePageResponse;
 import com.kit.hrms.modules.integration.entity.ServiceProblemCode;
 import com.kit.hrms.modules.integration.security.ServiceApiFilter;
@@ -13,6 +16,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,14 +38,41 @@ public class ServiceApiController {
         this.projectionService = projectionService;
     }
 
+    @GetMapping(value = "/directory/units", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "IR-HRMS-04 List organizational units")
+    public ResponseEntity<ServicePageResponse<OrgUnitItem>> listOrgUnits(HttpServletRequest request) {
+        return handle(request, (principal, query) ->
+                projectionService.listOrgUnits(principal, query.pageSize(), query.cursor()));
+    }
+
+    @GetMapping(value = "/directory/employees", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "IR-HRMS-05 List minimal employee directory")
+    public ResponseEntity<ServicePageResponse<EmployeeDirectoryItem>> listEmployeeDirectory(HttpServletRequest request) {
+        return handle(request, (principal, query) ->
+                projectionService.listEmployeeDirectory(principal, query.pageSize(), query.cursor()));
+    }
+
     @GetMapping(value = "/employee-statuses", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "IR-HRMS-06 List employee employment statuses")
     public ResponseEntity<ServicePageResponse<EmployeeStatusItem>> listEmployeeStatuses(HttpServletRequest request) {
+        return handle(request, (principal, query) ->
+                projectionService.listEmployeeStatuses(principal, query.pageSize(), query.cursor()));
+    }
+
+    @GetMapping(value = "/availability", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "IR-HRMS-08 List approved availability windows")
+    public ResponseEntity<ServicePageResponse<AvailabilityItem>> listAvailability(HttpServletRequest request) {
+        return handle(request, (principal, query) ->
+                projectionService.listAvailability(principal, query.pageSize(), query.cursor()));
+    }
+
+    private <T> ResponseEntity<ServicePageResponse<T>> handle(
+            HttpServletRequest request,
+            BiFunction<ServicePrincipal, QueryParams, ServicePageResponse<T>> loader) {
         ServicePrincipal principal = (ServicePrincipal) request.getAttribute(ServiceApiFilter.ATTR_PRINCIPAL);
         QueryParams query = parseQueryParams(request.getParameterMap());
 
-        ServicePageResponse<EmployeeStatusItem> page = projectionService.listEmployeeStatuses(
-                principal, query.pageSize(), query.cursor());
+        ServicePageResponse<T> page = loader.apply(principal, query);
 
         request.setAttribute(ServiceApiFilter.ATTR_SNAPSHOT_ID, page.snapshotId());
         request.setAttribute(ServiceApiFilter.ATTR_RECORD_COUNT, page.items().size());
