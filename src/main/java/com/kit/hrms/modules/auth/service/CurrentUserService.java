@@ -45,7 +45,7 @@ public class CurrentUserService {
                 caller.mustChangePassword());
     }
 
-    private EmployeeSummary summary(UUID employeeId) {
+    EmployeeSummary summary(UUID employeeId) {
         EmployeeRef employee = employees.get(employeeId);
         String department = employee.departmentId() == null
                 ? null : organization.getDepartment(employee.departmentId()).name();

@@ -81,6 +81,31 @@ public class UserAccount extends BaseEntity {
         mustChangePassword = false;
     }
 
+    public void updateProfile(String username, String email, UUID employeeId) {
+        this.username = username;
+        this.email = email;
+        this.employeeId = employeeId;
+    }
+
+    public void activate() {
+        status = UserStatus.ACTIVE;
+    }
+
+    public void resetPassword(String newHash) {
+        passwordHash = newHash;
+        mustChangePassword = true;
+        failedAttempts = 0;
+        lockedUntil = null;
+    }
+
+    public Instant getLockedUntil() {
+        return lockedUntil;
+    }
+
+    public Instant getLastLoginAt() {
+        return lastLoginAt;
+    }
+
     public void deactivate() {
         status = UserStatus.DEACTIVATED;
     }
