@@ -1,17 +1,9 @@
 package com.kit.hrms.modules.auth.service;
 
-import com.kit.hrms.common.audit.AuditCategory;
-import com.kit.hrms.common.audit.AuditEntry;
-import com.kit.hrms.common.audit.AuditOutcome;
-import com.kit.hrms.common.audit.AuditRecorder;
-import com.kit.hrms.common.audit.FieldChange;
 import com.kit.hrms.modules.auth.api.UserAccounts;
 import com.kit.hrms.modules.auth.api.UserRef;
 import com.kit.hrms.modules.auth.entity.UserStatus;
-import com.kit.hrms.modules.auth.repository.AuthSessionRepository;
 import com.kit.hrms.modules.auth.repository.UserAccountRepository;
-import java.time.Clock;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -23,18 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 class JpaUserAccounts implements UserAccounts {
 
     private final UserAccountRepository users;
-    private final AuthSessionRepository sessions;
     private final JdbcClient jdbc;
-    private final AuditRecorder audit;
-    private final Clock clock;
+    private final UserAdministration administration;
 
-    JpaUserAccounts(UserAccountRepository users, AuthSessionRepository sessions, JdbcClient jdbc, AuditRecorder audit,
-            Clock clock) {
+    JpaUserAccounts(UserAccountRepository users, JdbcClient jdbc, UserAdministration administration) {
         this.users = users;
-        this.sessions = sessions;
         this.jdbc = jdbc;
-        this.audit = audit;
-        this.clock = clock;
+        this.administration = administration;
     }
 
     @Override
@@ -68,12 +55,6 @@ class JpaUserAccounts implements UserAccounts {
     @Override
     @Transactional
     public void deactivateByEmployeeId(UUID employeeId, String reasonCategory) {
-        users.findByEmployeeId(employeeId).filter(user -> user.getStatus() == UserStatus.ACTIVE).ifPresent(user -> {
-            user.deactivate();
-            audit.record(new AuditEntry(AuditCategory.TECHNICAL, "auth.user-deactivated", "user", user.getId(),
-                    null, employeeId, AuditOutcome.SUCCESS,
-                    List.of(new FieldChange("status", UserStatus.ACTIVE, UserStatus.DEACTIVATED)), reasonCategory));
-            sessions.revokeAll(user.getId(), null, "DEACTIVATED", clock.instant());
-        });
+        administration.deactivateByEmployeeId(employeeId, reasonCategory);
     }
 }
