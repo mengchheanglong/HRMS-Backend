@@ -32,6 +32,7 @@ Add new entries at the end of a table. Do not rewrite old ones; mark them as rep
 | D24 | `report` uses module interfaces for attendance and leave. Partly replaces D11 | Figures must equal the screens they link to |
 | D25 | HR requests replace document requests | HRMS14 covers the same need with a wider list and an assigned officer |
 | D26 | The required work is spread evenly: 15 to 18 requirements each. `attendance` and `contract` move to Mom Sothireak, `report` to Long Mengchheang | Before, it was 9 to 28. Nobody had started on these modules |
+| D27 | Only 5 extras are kept after the required 13 modules: announcements (`NOT-04`), leave calendar (`LV-07`), academic profiles (`ACAD-01`–`04`), overtime (`ATT-06`), and onboarding/offboarding (`lifecycle`, `LIFE-01`–`05`). `benefit`, `report-extras`, `recruitment`, `training`, `promotion`, `performance`, and `payroll` are dropped/deferred for this release | Focus team time on the 82 required PUB05 requirements and keep only high-value, university-relevant extras |
 
 ## Assumptions
 
@@ -66,4 +67,4 @@ KIT has not confirmed its HR policies. These defaults are configurable or easy t
 | Q10 | The specification is a review draft. Which version is frozen, and when? | KIT | Before scored work |
 | Q11 | Do extras help or hurt the evaluation? The specification allows optional modules only after a stable required part and an approval | KIT | Week 9 |
 | Q12 | Whose approved leave may AMS see? We use the scheduling flag, default off | KIT HR and Academic Affairs | Week 5 |
-| Q13 | Mom Sothireak has the most extras. Who takes some of them when the required part is finished? | Team | Week 9 |
+| Q13 | ~~Mom Sothireak has the most extras. Who takes some of them when the required part is finished?~~ Resolved by D27: only `attendance-overtime` and `lifecycle` remain | Team | Resolved |

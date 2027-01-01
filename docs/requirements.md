@@ -211,7 +211,7 @@ Long Mengchheang · [integration](features/integration.md)
 
 ## Extras (SRS v0.4)
 
-These do not count towards the 82, and an extra never replaces a required one.
+These do not count towards the 82, and an extra never replaces a required one. Per [decision D27](decisions.md#decisions), **only 5 extras are kept** for this release: **Announcements**, **Leave calendar**, **Academic profiles**, **Overtime**, and **Lifecycle**. All other extras below (`Other reports`, `Recruitment`, `Performance`, `Training`, `Promotion`, `Benefit`, and `Payroll`) are **deferred / out of scope** for this release and kept here for traceability only.
 
 ### Academic profiles
 

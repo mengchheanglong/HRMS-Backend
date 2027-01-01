@@ -41,24 +41,19 @@ Each file is edited by its owner only, so parallel work does not collide.
 | [report](features/report.md) | Long Mengchheang | HRMS24 |
 | [integration](features/integration.md) | Long Mengchheang | Service API (IR) |
 
-### Extras
+### Extras (kept — 5 features)
 
-Kept from the first scope. They start after the required part is finished; what already exists stays.
+Kept from the first scope (see [decision D27](decisions.md#decisions)). They start after the required part is finished; what already exists stays.
 
 | Feature | Owner |
 | --- | --- |
+| [notification-announcements](features/notification-announcements.md) | Vy Seoul |
+| [leave-calendar](features/leave-calendar.md) | Hong Thanbrathna |
 | [employee-academic](features/employee-academic.md) | Khemrak Pasey |
 | [attendance-overtime](features/attendance-overtime.md) | Mom Sothireak |
-| [leave-calendar](features/leave-calendar.md) | Hong Thanbrathna |
-| [notification-announcements](features/notification-announcements.md) | Vy Seoul |
-| [report-extras](features/report-extras.md) | Long Mengchheang |
-| [recruitment](features/recruitment.md) | Mom Sothireak |
 | [lifecycle](features/lifecycle.md) | Mom Sothireak |
-| [performance](features/performance.md) | Mom Sothireak |
-| [training](features/training.md) | Mom Sothireak |
-| [promotion](features/promotion.md) | Khemrak Pasey |
-| [benefit](features/benefit.md) | Long Mengchheang |
-| [payroll](features/payroll.md) (on hold) | Long Mengchheang |
+
+**Dropped / deferred for this release (specs kept for reference only):** `benefit`, `report-extras`, `recruitment`, `training`, `promotion`, `performance`, and `payroll` (on hold).
 
 ## How to read a feature specification
 

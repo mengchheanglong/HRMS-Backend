@@ -8,13 +8,13 @@ This document lets five people work at the same time without editing the same fi
 
 Each owner delivers the feature end to end: tables, API, screens and tests, in both repositories.
 
-| Owner | Required | Items | Extras, after the required part | Shared responsibility |
+| Owner | Required | Items | Extras, after the required part (D27) | Shared responsibility |
 | --- | --- | ---: | --- | --- |
-| Long Mengchheang | `integration` (service API, new), `report` (HRMS24) | 16 | `benefit`, other reports, `payroll` (on hold) | Backend architecture, `common/`, `config/` |
+| Long Mengchheang | `integration` (service API, new), `report` (HRMS24) | 16 | None (`benefit`, `report-extras`, `payroll` deferred/on hold) | Backend architecture, `common/`, `config/` |
 | Vy Seoul | `selfservice` (HRMS12, 13, 14), `notification` (HRMS23) | 15 | Announcements | Frontend architecture, `core/`, `shared/`, `layouts/` |
-| Khemrak Pasey | `employee` (HRMS01), `organization` (HRMS02), `employment` (HRMS03, new) | 15 | Academic profiles, `promotion` | Published employee and unit fields |
+| Khemrak Pasey | `employee` (HRMS01), `organization` (HRMS02), `employment` (HRMS03, new) | 15 | Academic profiles | Published employee and unit fields |
 | Hong Thanbrathna | `auth`, `administration`, `security/`, `leave` (HRMS10) | 18 | Leave calendar | Permission matrix, audit |
-| Mom Sothireak | `attendance` (HRMS08, 09), `contract` (HRMS04), `document` (HRMS05, new) | 18 | Overtime, `recruitment`, `lifecycle`, `performance`, `training` | File handling |
+| Mom Sothireak | `attendance` (HRMS08, 09), `contract` (HRMS04), `document` (HRMS05, new) | 18 | Overtime, `lifecycle` | File handling |
 
 "Items" counts the 82 required requirements. The 10 cross-cutting ones count for Hong Thanbrathna, who builds the shared part in `auth`, `administration` and `security/`. Long Mengchheang and Vy Seoul have fewer items because they also lead the foundation update.
 
@@ -46,22 +46,17 @@ Only the owning module may write to a table or change an endpoint. Paths are rel
 
 Rule for `/me`: the module that owns the data owns its `/me/...` endpoint. `selfservice` does not wrap other modules.
 
-Extras keep their paths and tables as well:
+Kept extras (5 features per [decision D27](decisions.md#decisions)) keep their paths and tables as well:
 
 | Extra | Endpoints start with | Tables |
 | --- | --- | --- |
+| Announcements (`notification`) | `/announcements`, `/me/announcements` | `announcements` |
+| Leave calendar (`leave`) | `/leave-calendar`, `/leave-ledger/openings/bulk` | None |
 | Academic profiles (`employee`) | `/employees/{id}/academic-profile` and siblings, `/subjects`, `/lecturer-qualifications` | `academic_profiles`, `academic_degrees`, `subjects`, `employee_subjects`, `certifications` |
 | Overtime (`attendance`) | `/overtime-requests`, `/me/overtime-requests`, `/schedule-assignments/bulk` | `overtime_requests` |
-| Leave calendar (`leave`) | `/leave-calendar`, `/leave-ledger/openings/bulk` | None |
-| Other reports (`report`) | `/reports/overtime`, `/reports/turnover` and others | Views only |
-| Announcements (`notification`) | `/announcements`, `/me/announcements` | `announcements` |
-| `recruitment` | `/job-openings`, `/applicants`, `/interviews`, `/public/jobs` | `job_openings`, `applicants`, `applicant_files`, `applicant_stage_history`, `interviews` |
 | `lifecycle` | `/checklist-templates`, `/checklists`, `/checklist-tasks`, `/departures`, `/equipment`, `/me/checklists`, `/me/checklist-tasks` | `checklist_templates`, `checklist_template_items`, `checklists`, `checklist_tasks`, `departures`, `equipment_issues` |
-| `performance` | `/review-cycles`, `/reviews`, `/improvement-plans`, `/me/reviews`, `/me/improvement-plans` | `review_cycles`, `review_cycle_criteria`, `reviews`, `review_criteria`, `review_scores`, `improvement_plans`, `improvement_objectives` |
-| `training` | `/training-programs`, `/training-participations`, `/development-activities`, `/me/training`, `/me/development-activities` | `training_programs`, `training_participations`, `development_activities` |
-| `promotion` | `/promotion-requests` | `promotion_requests` |
-| `benefit` | `/benefit-types`, `/benefit-enrollments`, `/me/benefits` | `benefit_types`, `benefit_enrollments` |
-| `payroll` (on hold) | `/compensations`, `/payroll-runs`, `/payroll-entries`, `/me/payslips` | `compensations`, `compensation_items`, `payroll_runs`, `payroll_entries`, `payroll_lines`, `payroll_source_links` |
+
+Deferred/dropped for this release (not to be built unless re-approved): `benefit`, `report-extras`, `recruitment`, `performance`, `training`, `promotion`, and `payroll` (on hold).
 
 ## 3. Foundation update
 
@@ -88,8 +83,8 @@ The first foundation is on `main`, but it was built for the earlier scope. These
 | 2 | `document`, `contract`, `attendance` schedules, `notification` | Same; mock the order 1 interfaces |
 | 3 | `attendance`, `leave`, availability, the other service operations | Schedules and reporting lines are on `main` |
 | 4 | `selfservice` portals and HR requests, `report`, end-to-end tests | Sources are on `main` |
-| 5 | **Extras**, in any order: announcements, overtime, leave calendar, academic profiles, other reports, `recruitment`, `lifecycle`, `performance`, `training`, `promotion`, `benefit` | The required modules pass their tests (week 9) |
-| Hold | `payroll`, and salary links in other modules | The rule against salary data is lifted |
+| 5 | **Extras (5 kept per D27)**, in any order: announcements, leave calendar, academic profiles, overtime, `lifecycle` | The required modules pass their tests (week 9) |
+| Deferred / Hold | `benefit`, `report-extras`, `recruitment`, `performance`, `training`, `promotion`, and `payroll` (on hold) | Out of scope for this release |
 
 Extras that already exist, such as the announcement screens, stay in the application and keep working. Fix them when they break; add to them in order 5.
 

@@ -9,8 +9,8 @@ Spring Boot modular monolith for the KIT HRMS. Java 21, Maven, PostgreSQL, Flywa
 ## Scope
 
 - **Required:** the 13 modules and the service API of the detailed HRMS specification (PUB05). They come first. See `docs/requirements.md`.
-- **Extras:** features kept from SRS v0.4, such as announcements, overtime, recruitment and training. Keep existing extras working. Do not remove one, or start a new one before the required part is finished, unless the user asks.
-- **On hold:** payroll and everything that stores salary amounts.
+- **Extras (5 kept per D27):** announcements, leave calendar, academic profiles, overtime, and `lifecycle`. Keep existing extras working. Do not start a new extra before the required part is finished, unless the user asks.
+- **Deferred / On hold:** `benefit`, `report-extras`, `recruitment`, `training`, `promotion`, `performance`, and `payroll` (and everything that stores salary amounts). Do not build these unless the user explicitly re-approves them.
 - Never remove or replace an existing feature because a document does not mention it. Ask first.
 
 ## Before you write code
