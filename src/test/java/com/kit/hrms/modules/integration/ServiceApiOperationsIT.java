@@ -45,6 +45,7 @@ class ServiceApiOperationsIT extends IntegrationTest {
         registry.resetTestOverrides();
         availabilityStore.clear();
         jdbc.sql("delete from integration_snapshots").update();
+        jdbc.sql("update employees set position_title = 'Staff' where record_state = 'REGISTERED' and position_title is null").update();
 
         Instant now = clock.instant();
         registry.registerForTest(new CredentialConfig(
