@@ -157,51 +157,59 @@ class ServiceApiOperationsIT extends IntegrationTest {
     @Test
     @DisplayName("IR-HRMS-08 IR-HRMS-03 lists availability windows with exact 7 fields and rejects cross-operation cursors")
     void availabilityExactFieldsAndCrossOperationCursorRejected() throws Exception {
-        availabilityStore.setWindows(List.of(
-                new PublishedAvailability("avl_it_002", "emp_demo0001",
-                        Instant.parse("2026-12-26T01:00:00Z"), Instant.parse("2026-12-26T10:00:00Z"),
-                        "CANCELLED", 2, Instant.parse("2026-12-23T02:00:00Z")),
-                new PublishedAvailability("avl_it_001", "emp_demo0001",
-                        Instant.parse("2026-12-24T01:00:00Z"), Instant.parse("2026-12-24T10:00:00Z"),
-                        "APPROVED", 1, Instant.parse("2026-12-23T01:00:00Z"))));
+        UUID empId = accounts.createEmployee();
+        UUID w1 = UUID.randomUUID();
+        UUID w2 = UUID.randomUUID();
+        jdbc.sql("""
+                insert into availability_windows (id, external_id, employee_id, start_at, end_at, status, revision, wire_updated_at, shared)
+                values (:w2, 'avl_it_002', :empId, timestamptz '2026-12-26T01:00:00Z', timestamptz '2026-12-26T10:00:00Z',
+                        'CANCELLED', 2, timestamptz '2026-12-23T02:00:00Z', true),
+                       (:w1, 'avl_it_001', :empId, timestamptz '2026-12-24T01:00:00Z', timestamptz '2026-12-24T10:00:00Z',
+                        'UNAVAILABLE', 1, timestamptz '2026-12-23T01:00:00Z', true)
+                """).param("w1", w1).param("w2", w2).param("empId", empId).update();
 
-        MvcResult page1Res = mvc.perform(get("/api/v1/hrms/availability")
-                        .param("pageSize", "1")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + AMS_TOKEN)
-                        .header("X-KIT-Contract-Version", "1.0.0"))
-                .andExpect(status().isOk())
-                .andReturn();
+        try {
+            MvcResult page1Res = mvc.perform(get("/api/v1/hrms/availability")
+                            .param("pageSize", "1")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + AMS_TOKEN)
+                            .header("X-KIT-Contract-Version", "1.0.0"))
+                    .andExpect(status().isOk())
+                    .andReturn();
 
-        JsonNode page1 = json.readTree(page1Res.getResponse().getContentAsString());
-        assertThat(page1.get("items")).hasSize(1);
-        JsonNode item1 = page1.get("items").get(0);
-        assertThat(item1.propertyNames()).containsExactlyInAnyOrder(
-                "availabilityId", "employeeId", "startAt", "endAt", "availabilityStatus", "revision", "updatedAt");
-        assertThat(item1.get("availabilityId").asString()).isEqualTo("avl_it_001");
-        assertThat(item1.get("availabilityStatus").asString()).isEqualTo("APPROVED");
+            JsonNode page1 = json.readTree(page1Res.getResponse().getContentAsString());
+            assertThat(page1.get("items")).hasSize(1);
+            JsonNode item1 = page1.get("items").get(0);
+            assertThat(item1.propertyNames()).containsExactlyInAnyOrder(
+                    "availabilityId", "employeeId", "startAt", "endAt", "availabilityStatus", "revision", "updatedAt");
+            assertThat(item1.get("availabilityId").asString()).isEqualTo("avl_it_001");
+            assertThat(item1.get("availabilityStatus").asString()).isEqualTo("UNAVAILABLE");
 
-        String availCursor = page1.get("nextCursor").asString();
-        assertThat(availCursor).isNotBlank();
+            String availCursor = page1.get("nextCursor").asString();
+            assertThat(availCursor).isNotBlank();
 
-        // Using availability cursor on another operation -> 400 INVALID_CURSOR
-        mvc.perform(get("/api/v1/hrms/employee-statuses")
-                        .param("cursor", availCursor)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + AMS_TOKEN)
-                        .header("X-KIT-Contract-Version", "1.0.0"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_CURSOR"));
+            // Using availability cursor on another operation -> 400 INVALID_CURSOR
+            mvc.perform(get("/api/v1/hrms/employee-statuses")
+                            .param("cursor", availCursor)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + AMS_TOKEN)
+                            .header("X-KIT-Contract-Version", "1.0.0"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_CURSOR"));
 
-        // Page 2 returns avl_it_002 (CANCELLED)
-        MvcResult page2Res = mvc.perform(get("/api/v1/hrms/availability")
-                        .param("cursor", availCursor)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + AMS_TOKEN)
-                        .header("X-KIT-Contract-Version", "1.0.0"))
-                .andExpect(status().isOk())
-                .andReturn();
-        JsonNode page2 = json.readTree(page2Res.getResponse().getContentAsString());
-        assertThat(page2.get("items").get(0).get("availabilityId").asString()).isEqualTo("avl_it_002");
-        assertThat(page2.get("items").get(0).get("availabilityStatus").asString()).isEqualTo("CANCELLED");
-        assertThat(page2.get("nextCursor").isNull()).isTrue();
+            // Page 2 returns avl_it_002 (CANCELLED)
+            MvcResult page2Res = mvc.perform(get("/api/v1/hrms/availability")
+                            .param("cursor", availCursor)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + AMS_TOKEN)
+                            .header("X-KIT-Contract-Version", "1.0.0"))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            JsonNode page2 = json.readTree(page2Res.getResponse().getContentAsString());
+            assertThat(page2.get("items").get(0).get("availabilityId").asString()).isEqualTo("avl_it_002");
+            assertThat(page2.get("items").get(0).get("availabilityStatus").asString()).isEqualTo("CANCELLED");
+            assertThat(page2.get("nextCursor").isNull()).isTrue();
+        } finally {
+            jdbc.sql("delete from availability_windows where id in (:w1, :w2)").param("w1", w1).param("w2", w2).update();
+            jdbc.sql("delete from employees where id = :id").param("id", empId).update();
+        }
     }
 
     private static JsonNode findByField(JsonNode items, String field, String expected) {
