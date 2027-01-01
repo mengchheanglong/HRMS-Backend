@@ -1,0 +1,4 @@
+package com.kit.hrms.modules.auth.dto;
+
+public record ResetPasswordResponse(UserResponse user, String temporaryPassword) {
+}
